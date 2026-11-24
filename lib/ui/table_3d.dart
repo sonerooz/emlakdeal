@@ -129,7 +129,9 @@ class Table3DState extends State<Table3D> with SingleTickerProviderStateMixin {
       final vw = c.maxWidth, vh = c.maxHeight;
       if (_ilk) {
         _ilk = false;
-        _zoomVarsayilan = zoom = (vw / (masaR * 1.3)).clamp(0.35, 1.4);
+        // tablet (geniş ekran): yükseklik de sınırlar, yoksa masa ekrandan taşar; telefon görünümü değişmez
+        final enZoom = vw / (masaR * 1.3);
+        _zoomVarsayilan = zoom = (vw >= 600 ? min(enZoom, vh / (masaR * 2.1)) : enZoom).clamp(0.35, 1.4);
       }
       final m = Matrix4.identity()
         ..setEntry(3, 2, 0.0011)
@@ -219,7 +221,11 @@ class Table3DState extends State<Table3D> with SingleTickerProviderStateMixin {
             margin: const EdgeInsets.only(top: 4),
             decoration: BoxDecoration(color: aktif ? Colors.amber : Colors.black54, shape: BoxShape.circle, border: Border.all(color: aktif ? Colors.amber : Colors.white24)),
             alignment: Alignment.center,
-            child: Text(ad, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w900, color: aktif ? Colors.black : Colors.white)),
+            padding: const EdgeInsets.symmetric(horizontal: 3),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(ad.split(' ').first, maxLines: 1, softWrap: false, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w900, color: aktif ? Colors.black : Colors.white)),
+            ),
           ),
         ),
       );
@@ -260,7 +266,7 @@ class Table3DState extends State<Table3D> with SingleTickerProviderStateMixin {
         ),
       ),
       // orta: deste + yakılanlar
-      Positioned(left: cx - 120, top: cy - 60, child: _orta(g)),
+      Positioned(left: cx - 120, top: cy - 67, child: _orta(g)),
       // koltuklar
       for (final p in g.players) _koltuk(p),
       // masada uçan kartlar
@@ -297,7 +303,7 @@ class Table3DState extends State<Table3D> with SingleTickerProviderStateMixin {
     final gorunen = g.discard.sublist(max(0, son - 5));
     return SizedBox(
       width: 240,
-      height: 120,
+      height: 134,
       child: Row(children: [
         Column(key: widget.deckKey, mainAxisSize: MainAxisSize.min, children: [
           Builder(builder: (_) {

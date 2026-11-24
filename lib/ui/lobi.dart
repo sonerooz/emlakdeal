@@ -406,6 +406,7 @@ class _LobiEkraniState extends State<LobiEkrani> {
           Text(t('Tur süresi'), style: TextStyle(color: Colors.white70)),
           SegmentedButton<int>(
             style: SegmentedButton.styleFrom(foregroundColor: Colors.white, selectedForegroundColor: Colors.black, selectedBackgroundColor: Colors.amber, side: const BorderSide(color: Colors.white54)),
+            showSelectedIcon: false,
             segments: [
               ButtonSegment(value: 0, label: Text(t('Yok'))),
               ButtonSegment(value: 60, label: Text(t('60 sn'))),
@@ -424,7 +425,7 @@ class _LobiEkraniState extends State<LobiEkrani> {
             final hepsiHazir = oy.every((o) => (o['hazir'] as bool? ?? false) || !(o['bagli'] as bool));
             final yeter = oy.length >= 2;
             return FilledButton.icon(
-              style: FilledButton.styleFrom(backgroundColor: Colors.amber, foregroundColor: Colors.black, padding: const EdgeInsets.symmetric(vertical: 14)),
+              style: FilledButton.styleFrom(backgroundColor: Colors.amber, foregroundColor: Colors.black, disabledBackgroundColor: Colors.white12, disabledForegroundColor: Colors.white70, padding: const EdgeInsets.symmetric(vertical: 14)),
               onPressed: yeter && hepsiHazir ? () => _net?.gonder({'t': 'basla'}) : null,
               icon: const Icon(Icons.play_arrow),
               label: Text(!yeter ? t('Online oyun için en az 2 gerçek oyuncu gerekir') : (hepsiHazir ? t('Oyunu başlat') : t('Herkesin hazır olması bekleniyor')), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),

@@ -454,6 +454,10 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin, 
     for (final u in _ucanlar) {
       u.ctl.dispose();
     }
+    // masada uçan kartlar: _masaUcur bekleyişini bitirsin, denetleyiciyi kendi finally'si kapatır
+    for (final u in _masaUcanlar) {
+      u.ctl.stop(canceled: false);
+    }
     super.dispose();
   }
 
