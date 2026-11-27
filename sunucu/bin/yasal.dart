@@ -2,7 +2,7 @@
 // Üretim: GET /gizlilik, /hesap-sil, /kosullar (?dil=en ya da Accept-Language: en*).
 import 'dart:io';
 
-const sonGuncelleme = '2026-10-04';
+const sonGuncelleme = '2026-11-27';
 
 String destekEposta() {
   final e = Platform.environment['DESTEK_EPOSTA']?.trim();
@@ -234,6 +234,13 @@ String kosullarSayfasi({required bool en}) {
 <li>Do not cheat, exploit bugs, spam or impersonate others.</li>
 <li>You can report and block other players in the game. We may reset nicknames, restrict or delete accounts that break these rules.</li>
 </ul>
+<h2>2a. Zero tolerance for objectionable content and abusive users</h2>
+<ul>
+<li>There is <b>no tolerance</b> for objectionable content (offensive, hateful, sexual, violent or harassing nicknames, chat messages or emojis) or for abusive users.</li>
+<li>Nicknames and chat messages are filtered automatically; offensive words are rejected or masked.</li>
+<li>Tap a player's avatar to <b>report</b> or <b>block</b> them. Blocking hides that player's messages from you immediately and also notifies us.</li>
+<li>We review every report within <b>24 hours</b>. Offending content is removed and the user who posted it is banned from the game.</li>
+</ul>
 <h2>3. Virtual items</h2>
 <p>In-game gold and items have no cash value and cannot be exchanged for money.</p>
 <h2>4. Accounts</h2>
@@ -255,6 +262,13 @@ String kosullarSayfasi({required bool en}) {
 <li>Hakaret, nefret, cinsel içerik ya da taciz içeren takma ad ve mesajlar kullanma.</li>
 <li>Hile yapma, hatalardan yararlanma, spam yapma, başkasının kimliğine bürünme.</li>
 <li>Oyunda diğer oyuncuları şikayet edebilir ve engelleyebilirsin. Bu kuralları ihlal eden hesapların adını sıfırlayabilir, hesabı kısıtlayabilir ya da silebiliriz.</li>
+</ul>
+<h2>2a. Uygunsuz içeriğe ve kötü niyetli kullanıcılara sıfır tolerans</h2>
+<ul>
+<li>Uygunsuz içeriğe (hakaret, nefret, cinsel, şiddet ya da taciz içeren takma ad, sohbet mesajı ya da emoji) ve kötü niyetli kullanıcılara <b>hiçbir şekilde tolerans gösterilmez</b>.</li>
+<li>Takma adlar ve sohbet mesajları otomatik olarak süzülür; uygunsuz sözcükler reddedilir ya da gizlenir.</li>
+<li>Bir oyuncunun avatarına dokunarak onu <b>şikayet edebilir</b> ya da <b>engelleyebilirsin</b>. Engellediğin oyuncunun mesajları sana hemen gösterilmez, engel bize de bildirilir.</li>
+<li>Her şikayeti <b>24 saat içinde</b> inceleriz. Uygunsuz içerik kaldırılır, içeriği gönderen kullanıcı oyundan uzaklaştırılır.</li>
 </ul>
 <h2>3. Sanal eşyalar</h2>
 <p>Oyun içi altın ve eşyaların nakit değeri yoktur, paraya çevrilemez.</p>

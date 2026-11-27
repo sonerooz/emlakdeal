@@ -69,6 +69,9 @@ class Db {
     try {
       _db.execute('ALTER TABLE kullanicilar ADD COLUMN bonus_gun INTEGER NOT NULL DEFAULT 0');
     } catch (_) {}
+    try {
+      _db.execute('ALTER TABLE kullanicilar ADD COLUMN yasakli INTEGER NOT NULL DEFAULT 0');
+    } catch (_) {}
     for (final sutun in ['kart_arkasi TEXT NOT NULL DEFAULT \'klasik\'', 'masa TEXT NOT NULL DEFAULT \'yesil\'']) {
       try {
         _db.execute('ALTER TABLE kullanicilar ADD COLUMN $sutun');
@@ -522,7 +525,7 @@ class Db {
   int? oturumKim(String? token) {
     if (token == null || token.isEmpty || token.length > 200) return null;
     final oz = _tokenOzet(token);
-    final r = _db.select('SELECT kullanici_id FROM oturumlar WHERE token = ?', [oz]);
+    final r = _db.select('SELECT o.kullanici_id FROM oturumlar o JOIN kullanicilar k ON k.id = o.kullanici_id WHERE o.token = ? AND k.yasakli = 0', [oz]);
     if (r.isEmpty) return null;
     _db.execute('UPDATE oturumlar SET son_kullanim = ? WHERE token = ?', [_simdi(), oz]);
     return r.first['kullanici_id'] as int;
@@ -837,6 +840,13 @@ class Db {
           {'id': r['id'], 'nick': r['nick'], 'avatar': r['avatar'], 'level': r['level'], 'sonGiris': r['karsilikli'] == 1 ? r['son_giris'] : null, 'karsilikli': r['karsilikli'] == 1}
       ];
 
+  bool yasakliMi(int id) => _db.select('SELECT 1 FROM kullanicilar WHERE id = ? AND yasakli = 1', [id]).isNotEmpty;
+
+  String? nickOf(int id) {
+    final r = _db.select('SELECT nick FROM kullanicilar WHERE id = ?', [id]);
+    return r.isEmpty ? null : r.first['nick'] as String;
+  }
+
   int? idBul(String nick) {
     final r = _db.select('SELECT id FROM kullanicilar WHERE nick = ?', [nick.trim()]);
     return r.isEmpty ? null : r.first['id'] as int;
@@ -921,8 +931,8 @@ class Db {
       ];
 
   // ------------------------------------------------------------ şikayet / engel
-  static const sikayetNedenleri = {'hakaret', 'uygunsuz_isim', 'hile', 'spam', 'diger'};
-  static const sikayetBaglamlari = {'oyun', 'profil', 'arkadas'};
+  static const sikayetNedenleri = {'hakaret', 'uygunsuz_isim', 'hile', 'spam', 'diger', 'engel'};
+  static const sikayetBaglamlari = {'oyun', 'profil', 'arkadas', 'engel'};
   static const sikayetDurumlari = {'yeni', 'incelendi', 'islem_yapildi', 'reddedildi'};
 
   /// Şikayet kaydı; hata metni ya da null. Aynı kişi→hedef çifti 24 saatte bir kez sayılır.
@@ -973,6 +983,24 @@ class Db {
     return _db.updatedRows == 0 ? 'Şikayet bulunamadı.' : null;
   }
 
+  /// Hesabı yasaklar ya da yasağı kaldırır (moderasyon). Yasaklanınca tüm oturumları kapanır, takma adı sıfırlanır.
+  /// Hata metni ya da null.
+  String? yasakla(String nick, bool yasak) {
+    final hedef = idBul(nick);
+    if (hedef == null) return 'Böyle bir oyuncu yok.';
+    _db.execute('UPDATE kullanicilar SET yasakli = ? WHERE id = ?', [yasak ? 1 : 0, hedef]);
+    if (yasak) {
+      _db.execute('DELETE FROM oturumlar WHERE kullanici_id = ?', [hedef]);
+      final yeni = _oyuncuAdi();
+      _db.execute('UPDATE kullanicilar SET nick = ? WHERE id = ?', [yeni, hedef]);
+      _db.execute("UPDATE sikayetler SET durum = 'islem_yapildi' WHERE hedef = ? AND durum = 'yeni'", [hedef]);
+      olayKaydet(kullaniciId: hedef, ad: 'yasaklandi', veri: '$nick -> $yeni');
+    } else {
+      olayKaydet(kullaniciId: hedef, ad: 'yasak_kaldirildi', veri: nick);
+    }
+    return null;
+  }
+
   bool engelliMi(int engelleyen, int hedef) => _db.select('SELECT 1 FROM engeller WHERE kim = ? AND hedef = ?', [engelleyen, hedef]).isNotEmpty;
 
   /// Engelle / engeli kaldır; hata metni ya da null. Engel arkadaşlığı iki yönde de bitirir.
@@ -987,6 +1015,9 @@ class Db {
     _db.execute('BEGIN');
     try {
       _db.execute('INSERT OR IGNORE INTO engeller (kim, hedef, zaman) VALUES (?, ?, ?)', [kim, hedef, _simdi()]);
+      if (_db.updatedRows > 0) {
+        _db.execute("INSERT INTO sikayetler (kim, hedef, neden, notu, baglam, zaman) VALUES (?, ?, 'engel', NULL, 'engel', ?)", [kim, hedef, _simdi()]);
+      }
       _db.execute('DELETE FROM arkadaslar WHERE (kullanici_id = ? AND arkadas_id = ?) OR (kullanici_id = ? AND arkadas_id = ?)', [kim, hedef, hedef, kim]);
       _db.execute('COMMIT');
     } catch (_) {

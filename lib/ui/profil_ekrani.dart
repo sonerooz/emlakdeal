@@ -262,6 +262,7 @@ class _ProfilEkraniState extends State<ProfilEkrani> {
         if (_mesaj != null) Padding(padding: const EdgeInsets.only(top: 12), child: Text(sunucuMesaj(_mesaj!), style: const TextStyle(color: Colors.white))),
         const SizedBox(height: 8),
         const GizlilikLinki(),
+        const KosullarLinki(),
       ]),
     );
   }
@@ -351,6 +352,7 @@ class _ProfilEkraniState extends State<ProfilEkrani> {
           ),
           const SizedBox(height: 22),
           const GizlilikLinki(),
+          const KosullarLinki(),
           const SizedBox(height: 4),
           OutlinedButton.icon(
             style: OutlinedButton.styleFrom(foregroundColor: Colors.red.shade300, side: BorderSide(color: Colors.red.shade300)),

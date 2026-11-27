@@ -49,7 +49,7 @@ class GizlilikOnayNotu extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 6),
           child: Text(
-            t('Devam ederek Gizlilik Politikasını kabul etmiş olursun.'),
+            t('Devam ederek Kullanım Koşullarını ve Gizlilik Politikasını kabul etmiş olursun.'),
             textAlign: TextAlign.center,
             style: const TextStyle(color: Colors.white60, fontSize: 11.5, decoration: TextDecoration.underline),
           ),
@@ -355,5 +355,116 @@ class _HesapSilOnayState extends State<_HesapSilOnay> {
             ),
           ),
         ],
+      );
+}
+
+/// İlk açılışta (ve koşullar sürümü değişince) gösterilen zorunlu Kullanım Koşulları onayı.
+/// Kabul edilmeden giriş, misafir oyun ya da online özelliklere geçilemez.
+class KosullarOnayEkrani extends StatefulWidget {
+  const KosullarOnayEkrani({super.key, required this.kabul});
+  final VoidCallback kabul;
+  @override
+  State<KosullarOnayEkrani> createState() => _KosullarOnayEkraniState();
+}
+
+class _KosullarOnayEkraniState extends State<KosullarOnayEkrani> {
+  bool _isaret = false;
+
+  static const _maddeler = [
+    'Uygunsuz içeriğe (hakaret, nefret, cinsel, şiddet ya da taciz içeren takma ad, mesaj ya da emoji) ve kötü niyetli kullanıcılara sıfır tolerans gösterilir.',
+    'Takma adlar ve sohbet mesajları otomatik olarak süzülür.',
+    'Rahatsız eden bir oyuncunun avatarına dokunarak onu şikayet edebilir ya da engelleyebilirsin. Engel hemen uygulanır ve bize bildirilir.',
+    'Şikayetler 24 saat içinde incelenir; uygunsuz içerik kaldırılır, gönderen kullanıcı oyundan uzaklaştırılır.',
+    'Oyun içi altının nakit değeri yoktur, satın alınamaz ve paraya çevrilemez.',
+  ];
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        backgroundColor: _zemin,
+        body: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(22, 20, 22, 16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Icon(Icons.gavel_rounded, color: Colors.amber, size: 44),
+                const SizedBox(height: 10),
+                Text(t('Kullanım Koşulları'),
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: Colors.amber, fontSize: 24, fontWeight: FontWeight.w900)),
+                const SizedBox(height: 6),
+                Text(t('Oynamaya başlamadan önce lütfen topluluk kurallarını oku ve kabul et.'),
+                    textAlign: TextAlign.center, style: const TextStyle(color: Colors.white70, fontSize: 14)),
+                const SizedBox(height: 16),
+                Expanded(
+                  child: SingleChildScrollView(
+                    child: Column(
+                      children: [
+                        for (final m in _maddeler)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 12),
+                            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                              const Padding(padding: EdgeInsets.only(top: 2), child: Icon(Icons.check_circle_outline, color: Colors.amber, size: 18)),
+                              const SizedBox(width: 10),
+                              Expanded(child: Text(t(m), style: const TextStyle(color: Colors.white, fontSize: 15, height: 1.35))),
+                            ]),
+                          ),
+                        Wrap(alignment: WrapAlignment.center, children: [
+                          TextButton(
+                            style: TextButton.styleFrom(foregroundColor: Colors.white70),
+                            onPressed: () => yasalSayfaAc(context, sayfa: 'kosullar'),
+                            child: Text(t('Kullanım Koşullarının tamamı'), style: const TextStyle(decoration: TextDecoration.underline)),
+                          ),
+                          TextButton(
+                            style: TextButton.styleFrom(foregroundColor: Colors.white70),
+                            onPressed: () => yasalSayfaAc(context),
+                            child: Text(t('Gizlilik Politikası'), style: const TextStyle(decoration: TextDecoration.underline)),
+                          ),
+                        ]),
+                      ],
+                    ),
+                  ),
+                ),
+                CheckboxListTile(
+                  key: const Key('kosullar_isaret'),
+                  value: _isaret,
+                  onChanged: (v) => setState(() => _isaret = v ?? false),
+                  activeColor: Colors.amber,
+                  checkColor: Colors.black,
+                  controlAffinity: ListTileControlAffinity.leading,
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(t('Kullanım Koşullarını ve Gizlilik Politikasını okudum, kabul ediyorum.'),
+                      style: const TextStyle(color: Colors.white, fontSize: 14)),
+                ),
+                const SizedBox(height: 8),
+                FilledButton(
+                  key: const Key('kosullar_kabul'),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: Colors.amber,
+                    foregroundColor: Colors.black,
+                    disabledBackgroundColor: Colors.white24,
+                    minimumSize: const Size.fromHeight(52),
+                  ),
+                  onPressed: _isaret ? widget.kabul : null,
+                  child: Text(t('Kabul ediyorum'), style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+}
+
+/// Profil sayfalarında "Kullanım Koşulları" satırı.
+class KosullarLinki extends StatelessWidget {
+  const KosullarLinki({super.key});
+  @override
+  Widget build(BuildContext context) => Center(
+        child: TextButton.icon(
+          style: TextButton.styleFrom(foregroundColor: Colors.white70),
+          onPressed: () => yasalSayfaAc(context, sayfa: 'kosullar'),
+          icon: const Icon(Icons.gavel_outlined, size: 18),
+          label: Text(t('Kullanım Koşulları'), style: const TextStyle(decoration: TextDecoration.underline)),
+        ),
       );
 }

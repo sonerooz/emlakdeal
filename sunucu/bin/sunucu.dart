@@ -24,6 +24,7 @@ final rng = Random();
 
 void log(String s) => stdout.writeln('${DateTime.now().toIso8601String().substring(11, 19)} $s');
 
+final tumBaglantilar = <Baglanti>{};
 final cevrimici = <int, Baglanti>{}; // kullanıcı id → bağlantı (davet/sıra bildirimi)
 
 class Baglanti {
@@ -974,6 +975,39 @@ Future<({String? kimlik, String? ad, String? hata})> _sosyalDogrula(String sagla
 }
 
 final _yonetimAnahtar = Platform.environment['YONETIM_ANAHTAR'] ?? '';
+/// Şikayet/engel olunca geliştiriciye bildirim: düz metin POST (ör. https://ntfy.sh/<konu>). Boşsa yalnız log.
+final _moderasyonBildirim = Platform.environment['MODERASYON_BILDIRIM_URL'] ?? '';
+
+void moderasyonBildir(String metin) {
+  log('MODERASYON: $metin');
+  if (_moderasyonBildirim.isEmpty) return;
+  unawaited(() async {
+    final c = HttpClient()..connectionTimeout = const Duration(seconds: 6);
+    try {
+      final r = await c.postUrl(Uri.parse(_moderasyonBildirim));
+      r.headers.contentType = ContentType('text', 'plain', charset: 'utf-8');
+      r.headers.set('Title', 'Emlak Deal moderasyon');
+      r.write(metin);
+      await (await r.close().timeout(const Duration(seconds: 10))).drain<void>();
+    } catch (e) {
+      log('moderasyon bildirimi gönderilemedi: $e');
+    } finally {
+      c.close(force: true);
+    }
+  }());
+}
+
+/// Yasaklanan kullanıcının açık bağlantılarını kapatır.
+Future<void> _baglantilariKes(int id) async {
+  cevrimici.remove(id);
+  for (final b in tumBaglantilar.where((b) => b.kullaniciId == id).toList()) {
+    try {
+      b.gonder({'t': 'hata', 'm': 'Hesabın topluluk kurallarını ihlal ettiği için kapatıldı.'});
+      b.kullaniciId = null;
+      await b.ws.close();
+    } catch (_) {}
+  }
+}
 final _fbUygulamaSirri = Platform.environment['FB_APP_SECRET'] ?? '';
 const _govdeSiniri = 64 * 1024;
 
@@ -1132,6 +1166,7 @@ Future<void> _api(HttpRequest req) async {
           return yaz(401, {'hata': 'E-posta ya da şifre yanlış.'});
         }
         _girisHatalari.remove(ep);
+        if (db.yasakliMi(r.id)) return yaz(403, {'hata': 'Bu hesap topluluk kurallarını ihlal ettiği için kapatıldı.'});
         return yaz(200, {'token': r.token, 'birlesti': r.birlesti, 'profil': db.profil(r.id)});
       case '/api/sosyal':
         final sag = _str(govde['saglayici'], 20) ?? '';
@@ -1141,6 +1176,7 @@ Future<void> _api(HttpRequest req) async {
         final onceki = kim;
         final r = db.sosyal(sag, k.kimlik!, bagla: onceki, nick: k.ad);
         if (r.hata != null) return yaz(409, {'hata': r.hata});
+        if (db.yasakliMi(r.id!)) return yaz(403, {'hata': 'Bu hesap topluluk kurallarını ihlal ettiği için kapatıldı.'});
         return yaz(200, {'token': r.token, 'degisti': onceki != null && r.id != onceki, 'birlesti': r.birlesti, 'profil': db.profil(r.id!)});
       case '/api/cikis':
         if (token != null) db.oturumKapat(token);
@@ -1244,12 +1280,15 @@ Future<void> _api(HttpRequest req) async {
         if (!_oranIzin('sikayet', '$kim', sinir: 20)) return yaz(429, {'hata': 'Çok fazla istek.'});
         final sh = db.sikayetEt(kim, _str(govde['hedef'], 40) ?? '', _str(govde['neden'], 30) ?? '', _str(govde['not'], 200), _str(govde['baglam'], 20));
         if (sh != null) return yaz(400, {'hata': sh});
+        moderasyonBildir('Şikayet: ${db.nickOf(kim) ?? kim} -> ${_str(govde['hedef'], 40)} (${_str(govde['neden'], 30)}). 24 saat içinde incele: /api/yonetim/sikayetler');
         return yaz(200, {'ok': true});
       case '/api/engel':
         if (kim == null) return yaz(401, {'hata': 'oturum yok'});
         if (req.method != 'POST') return yaz(405, {'hata': 'POST gerekli'});
-        final eh = db.engelle(kim, _str(govde['nick'], 40) ?? '', govde['engel'] != false);
+        final engel = govde['engel'] != false;
+        final eh = db.engelle(kim, _str(govde['nick'], 40) ?? '', engel);
         if (eh != null) return yaz(400, {'hata': eh});
+        if (engel) moderasyonBildir('Engel: ${db.nickOf(kim) ?? kim} -> ${_str(govde['nick'], 40)}. 24 saat içinde incele: /api/yonetim/sikayetler');
         return yaz(200, {'ok': true});
       case '/api/engeller':
         if (kim == null) return yaz(401, {'hata': 'oturum yok'});
@@ -1283,12 +1322,22 @@ Future<void> _api(HttpRequest req) async {
       case '/api/yonetim/sikayetler':
       case '/api/yonetim/sikayet':
       case '/api/yonetim/hatalar':
+      case '/api/yonetim/yasakla':
         if (_yonetimAnahtar.isEmpty) return yaz(503, {'hata': 'Yönetim devre dışı.'});
         if (!_oranIzin('yonetim', _ip(req))) return yaz(429, {'hata': 'Çok fazla istek.'});
         if (!_anahtarDogru(req.headers.value('x-yonetim-anahtar') ?? _str(govde['anahtar'], 200) ?? req.uri.queryParameters['anahtar'])) return yaz(403, {'hata': 'Anahtar yanlış.'});
         if (req.uri.path == '/api/yonetim/hatalar') return yaz(200, db.hatalarListe());
         if (req.uri.path == '/api/yonetim/sikayetler') return yaz(200, db.sikayetListe());
         if (req.method != 'POST') return yaz(405, {'hata': 'POST gerekli'});
+        if (req.uri.path == '/api/yonetim/yasakla') {
+          final nick = _str(govde['nick'], 40) ?? '';
+          final id = db.idBul(nick);
+          final yh = db.yasakla(nick, govde['yasak'] != false);
+          if (yh != null) return yaz(400, {'hata': yh});
+          if (id != null && govde['yasak'] != false) await _baglantilariKes(id);
+          log('YÖNETİM: $nick ${govde['yasak'] != false ? 'yasaklandı' : 'yasağı kaldırıldı'}');
+          return yaz(200, {'ok': true});
+        }
         final dh = db.sikayetDurumu(govde['id'] is int ? govde['id'] as int : -1, _str(govde['durum'], 30) ?? '');
         if (dh != null) return yaz(400, {'hata': dh});
         return yaz(200, {'ok': true});
@@ -1387,12 +1436,14 @@ Future<void> _istek(HttpRequest req) async {
   ws.pingInterval = const Duration(seconds: 30);
   _ipBaglanti[ip] = (_ipBaglanti[ip] ?? 0) + 1;
   final b = Baglanti(ws);
+  tumBaglantilar.add(b);
   var pencere = DateTime.now();
   var sayac = 0;
   var kapandi = false;
   void bitir() {
     if (kapandi) return;
     kapandi = true;
+    tumBaglantilar.remove(b);
     final n = (_ipBaglanti[ip] ?? 1) - 1;
     if (n <= 0) {
       _ipBaglanti.remove(ip);

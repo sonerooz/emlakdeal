@@ -23,6 +23,7 @@ import 'ui/sosyal_ekrani.dart';
 import 'ui/profil_ekrani.dart';
 import 'ui/basarimlar_ekrani.dart';
 import 'ui/ogretici.dart';
+import 'ui/guvenlik.dart' show KosullarOnayEkrani;
 
 Future<void> main() async {
   await runZonedGuarded(() async {
@@ -732,6 +733,18 @@ class _MenuScreenState extends State<MenuScreen> {
   }
 }
 
+/// Koşullar kabul edilince menüye geçer; kabul cihazda saklanır.
+class _KosullarKapisi extends StatelessWidget {
+  const _KosullarKapisi();
+  @override
+  Widget build(BuildContext context) => KosullarOnayEkrani(kabul: () async {
+        Ayarlar.o.kosullarOnay = Ayarlar.kosulSurumu;
+        await Ayarlar.o.kaydet();
+        if (!context.mounted) return;
+        Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => const MenuScreen()));
+      });
+}
+
 class SplashEkrani extends StatefulWidget {
   const SplashEkrani({super.key});
   @override
@@ -747,7 +760,7 @@ class _SplashEkraniState extends State<SplashEkrani> {
       Navigator.of(context).pushReplacement(
         PageRouteBuilder(
           transitionDuration: const Duration(milliseconds: 500),
-          pageBuilder: (_, __, ___) => const MenuScreen(),
+          pageBuilder: (_, __, ___) => Ayarlar.o.kosullarOnay >= Ayarlar.kosulSurumu ? const MenuScreen() : const _KosullarKapisi(),
           transitionsBuilder: (_, an, __, child) =>
               FadeTransition(opacity: an, child: child),
         ),

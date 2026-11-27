@@ -20,6 +20,9 @@ class Ayarlar {
   int kazanilan = 0;
   bool ogreticiGoruldu = false;
   bool ogreticiDemoBitti = false;
+  /// Kabul edilen Kullanım Koşulları sürümü; [kosulSurumu]'nden küçükse onay ekranı açılır.
+  int kosullarOnay = 0;
+  static const kosulSurumu = 1;
   String dil = ''; // '' = cihaz diline göre
 
   Future<void> yukle() async {
@@ -35,6 +38,7 @@ class Ayarlar {
     kazanilan = p.getInt('kazanilan') ?? 0;
     ogreticiGoruldu = p.getBool('ogretici') ?? false;
     ogreticiDemoBitti = p.getBool('ogretici_demo') ?? false;
+    kosullarOnay = p.getInt('kosullar_onay') ?? 0;
     dil = p.getString('dil') ?? '';
   }
 
@@ -51,6 +55,7 @@ class Ayarlar {
     await p.setInt('kazanilan', kazanilan);
     await p.setBool('ogretici', ogreticiGoruldu);
     await p.setBool('ogretici_demo', ogreticiDemoBitti);
+    await p.setInt('kosullar_onay', kosullarOnay);
     if (dil.isNotEmpty) await p.setString('dil', dil);
   }
 
