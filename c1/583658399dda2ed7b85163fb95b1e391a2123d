@@ -1,0 +1,47 @@
+lib/ui/guvenlik.dart
+  s_49951ae8cce64e::t_6f233c6aadc6f3 360-470
+  s_49951ae8cce64e::t_613a9765e26549 52
+sunucu/bin/db.dart
+  s_49951ae8cce64e::t_79d8d132972e53 845-849
+  s_49951ae8cce64e::t_79cfe03b45e5ac 843-844
+  s_49951ae8cce64e::t_10cf2ac874dc47 72-74,528,934-935,986-1003,1018-1020
+lib/main.dart
+  s_49951ae8cce64e::t_cd3f06d7b06119 26,736-747,763
+lib/ui/profil_ekrani.dart
+  s_49951ae8cce64e::t_613a9765e26549 355
+  s_49951ae8cce64e::t_cd3f06d7b06119 265
+lib/dil/en_guvenlik.dart
+  s_49951ae8cce64e::t_6f233c6aadc6f3 43-54
+  s_49951ae8cce64e::t_613a9765e26549 11
+lib/ayarlar.dart
+  s_49951ae8cce64e::t_9705e84c1ace86 23-25,41,58
+test/kosullar_test.dart
+  s_49951ae8cce64e::t_5e7d0ef203ae66 1-24
+sunucu/deploy/.env.example
+  s_49951ae8cce64e::t_9705e84c1ace86 17-18
+sunucu/bin/sunucu.dart
+  s_49951ae8cce64e::t_91c146c0b0e434 27,978-1010,1283,1288-1289,1291,1325,1332-1340,1439,1446
+  s_49951ae8cce64e::t_79cfe03b45e5ac 1169,1179
+sunucu/bin/yasal.dart
+  s_49951ae8cce64e::t_ac3ec3833d41dd 5,237-243,266-272
+sunucu/test/moderasyon_test.dart
+  s_49951ae8cce64e::t_322afc281059a8 1-38
+pubspec.yaml
+  s_49951ae8cce64e::t_b0b94071049b16 19
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c1583658399dda2ed7b85163fb95b1e391a2123d",
+  "prompts": {},
+  "sessions": {
+    "s_49951ae8cce64e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f4010cf0-ed29-4a28-b6d9-ed797b631e5c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Soner ÖZ <soner.oz@turkcell.com.tr>"
+    }
+  }
+}
