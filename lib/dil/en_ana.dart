@@ -78,7 +78,7 @@ const Map<String, String> enAna = {
   'Devam et': 'Keep playing',
   'Çık': 'Leave',
   '🏆 Havuzu kazandın!': '🏆 You won the pot!',
-  '💸 Bahsini kaybettin': '💸 You lost your bet',
+  '💸 Oda tutarını kaybettin': '💸 You lost the room fee',
   'Reddet ve yardımcı kartlar': 'Reject and helper cards',
   'Reddet: sana oynanan bir hamleyi iptal eder (hamle harcamaz); karşı taraf da Reddet ile karşılık verebilir. Ev Partisi: herkesten 2M alırsın. 2 Kart Çek: desteden 2 kart çekersin. Ev Partisi ve 2 Kart Çek birer hamle harcar.': 'Reject: cancels an action played against you (uses no move); the other player can answer with a Reject too. Housewarming: collect 2M from everyone. Draw 2: draw 2 cards from the deck. Housewarming and Draw 2 use 1 move each.',
   'Botlu oyunlardan günde en çok 10.000 altın kazanılır; sınır dolunca XP devam eder, altın gelmez.': 'You can earn at most 10,000 gold per day from bot games; once the limit is reached XP continues but no gold is given.',

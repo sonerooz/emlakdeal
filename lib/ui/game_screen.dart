@@ -98,6 +98,8 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin, 
   final List<(Player, String)> _sohbetGecmis = [];
   (Player, String)? _sohbetBalon;
   int _sohbetNo = 0;
+  int _okunmayan = 0; // sohbet penceresi kapalıyken gelen mesajlar (sağ üstteki rozet)
+  bool _sohbetAcik = false;
   Map<String, dynamic> _klipler = const {};
   bool _sesli = Ayarlar.o.sesli;
 
@@ -546,11 +548,18 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin, 
   }
 
   void _sohbetAc() {
+    setState(() {
+      _okunmayan = 0;
+      _sohbetAcik = true;
+    });
     showModalBottomSheet(
       context: context,
       backgroundColor: const Color(0xFF0F3D25),
-      builder: (ctx) => Padding(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+      isScrollControlled: true, // içerik uzun: hazır sözlerin hepsi görünsün, sığmazsa kaydırılsın
+      builder: (ctx) => ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: MediaQuery.of(ctx).size.height * 0.82),
+        child: SingleChildScrollView(
+        padding: EdgeInsets.fromLTRB(16, 12, 16, 24 + MediaQuery.of(ctx).viewInsets.bottom + MediaQuery.of(ctx).padding.bottom),
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
           if (_sohbetGecmis.isNotEmpty) ...[
             ConstrainedBox(
@@ -618,8 +627,15 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin, 
               ),
           ]),
         ]),
-      ),
-    );
+      )),
+    ).whenComplete(() {
+      if (mounted) {
+        setState(() {
+          _okunmayan = 0;
+          _sohbetAcik = false;
+        });
+      }
+    });
   }
 
   void _sohbetGonder(String soz) {
@@ -652,6 +668,7 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin, 
       _sohbetGecmis.add((p, soz));
       if (_sohbetGecmis.length > 40) _sohbetGecmis.removeAt(0);
       _sohbetBalon = (p, soz);
+      if (p != ben && !_sohbetAcik) _okunmayan++;
     });
     if (_emojiMi(soz)) {
     } else {
@@ -1593,7 +1610,11 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin, 
                     child: Text('🏆 ${widget.havuz}', style: const TextStyle(color: Colors.black, fontWeight: FontWeight.w900, fontSize: 13)),
                   ),
                 ),
-              IconButton(tooltip: t('Sohbet / emoji'), onPressed: _sohbetAc, icon: const Icon(Icons.chat_bubble_outline)),
+              IconButton(
+                tooltip: t('Sohbet / emoji'),
+                onPressed: _sohbetAc,
+                icon: Badge(isLabelVisible: _okunmayan > 0, label: Text(_okunmayan > 9 ? '9+' : '$_okunmayan'), backgroundColor: Colors.redAccent, child: const Icon(Icons.chat_bubble_outline)),
+              ),
               IconButton(
                 tooltip: _sesli ? t('Sesi kapat') : t('Sesi aç'),
                 onPressed: () => setState(() {

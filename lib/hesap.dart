@@ -1,5 +1,5 @@
 import 'dart:convert';
-import 'dart:io';
+import 'package:http/http.dart' as http;
 import 'dart:math';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_facebook_auth/flutter_facebook_auth.dart';
@@ -56,15 +56,14 @@ class Hesap {
     Object? sonHata;
     for (final kok in _kokler) {
       try {
-        final c = HttpClient()..connectionTimeout = const Duration(seconds: 6);
-        final r = govde == null ? await c.getUrl(Uri.parse('$kok$yol')) : await c.postUrl(Uri.parse('$kok$yol'));
-        if (yetki && token != null) r.headers.set('authorization', 'Bearer $token');
-        if (govde != null) {
-          r.headers.contentType = ContentType.json;
-          r.write(jsonEncode(govde));
-        }
-        final y = await r.close().timeout(const Duration(seconds: 10));
-        final m = jsonDecode(await y.transform(utf8.decoder).join());
+        final u = Uri.parse('$kok$yol');
+        final bas = <String, String>{
+          if (yetki && token != null) 'authorization': 'Bearer $token',
+          if (govde != null) 'content-type': 'application/json; charset=utf-8',
+        };
+        final y = await (govde == null ? http.get(u, headers: bas) : http.post(u, headers: bas, body: jsonEncode(govde)))
+            .timeout(const Duration(seconds: 12));
+        final m = jsonDecode(utf8.decode(y.bodyBytes));
         if (y.statusCode >= 400) throw HesapHatasi(sunucuMesaj((m is Map ? m['hata'] : null)?.toString() ?? t('Sunucu hatası {n}', {'n': y.statusCode})), y.statusCode);
         if (m is List) return {'_': m};
         return (m as Map).cast<String, dynamic>();
@@ -409,9 +408,8 @@ class Hesap {
   Future<List<Map<String, dynamic>>> liderlik() async {
     for (final kok in _kokler) {
       try {
-        final c = HttpClient()..connectionTimeout = const Duration(seconds: 6);
-        final y = await (await c.getUrl(Uri.parse('$kok/api/liderlik'))).close();
-        final j = jsonDecode(await y.transform(utf8.decoder).join()) as List;
+        final y = await http.get(Uri.parse('$kok/api/liderlik')).timeout(const Duration(seconds: 12));
+        final j = jsonDecode(utf8.decode(y.bodyBytes)) as List;
         return [for (final e in j) Map<String, dynamic>.from(e as Map)];
       } catch (_) {}
     }

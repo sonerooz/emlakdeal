@@ -1383,6 +1383,8 @@ Future<void> _dinle(HttpServer server) async {
   }
 }
 
+const _webKaynaklar = {'https://sonerooz.github.io', 'http://localhost:8901'};
+
 Future<void> _istek(HttpRequest req) async {
   if (req.uri.path == '/saglik') {
     req.response.write('ok odalar=${odalar.length}');
@@ -1416,6 +1418,21 @@ Future<void> _istek(HttpRequest req) async {
   }
   if (req.uri.path.startsWith('/api/')) {
     req.response.headers.set('x-content-type-options', 'nosniff');
+    final kaynak = req.headers.value('origin');
+    if (kaynak != null && _webKaynaklar.contains(kaynak)) {
+      // Web sürümü (GitHub Pages) tarayıcıdan /api çağırır → CORS; yalnız bilinen kaynaklar
+      req.response.headers
+        ..set('access-control-allow-origin', kaynak)
+        ..set('vary', 'Origin')
+        ..set('access-control-allow-methods', 'GET, POST, OPTIONS')
+        ..set('access-control-allow-headers', 'authorization, content-type')
+        ..set('access-control-max-age', '86400');
+    }
+    if (req.method == 'OPTIONS') {
+      req.response.statusCode = 204;
+      await req.response.close();
+      return;
+    }
     await _api(req);
     return;
   }

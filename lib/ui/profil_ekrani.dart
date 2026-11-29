@@ -1,7 +1,9 @@
 import 'dart:convert';
 import 'dart:io' show Platform;
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
+import '../sosyal_ayar.dart';
 import 'package:flutter/services.dart';
 import 'package:emlakdeal_cekirdek/seviye.dart';
 import '../dil.dart';
@@ -368,11 +370,14 @@ class _ProfilEkraniState extends State<ProfilEkrani> {
 
   Widget _sosyalSatir() {
     final p = h.profil;
+    if (kIsWeb) return Text(t('Google ile bağlama mobil uygulamada.'), style: const TextStyle(color: Colors.white70));   // web: sosyal SDK'lar kurulu değil
     return Column(children: [
       _sosyal('Google', 'google', p?['google'] == true),
-      const SizedBox(height: 10),
-      _sosyal('Facebook', 'facebook', p?['facebook'] == true),
-      if (Platform.isIOS || Platform.isMacOS) ...[
+      if (facebookAcik || p?['facebook'] == true) ...[
+        const SizedBox(height: 10),
+        _sosyal('Facebook', 'facebook', p?['facebook'] == true),
+      ],
+      if (!kIsWeb && (Platform.isIOS || Platform.isMacOS)) ...[
         const SizedBox(height: 10),
         _sosyal('Apple', 'apple', p?['apple'] == true),
       ],

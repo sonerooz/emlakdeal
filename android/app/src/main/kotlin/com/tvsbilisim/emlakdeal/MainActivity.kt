@@ -1,4 +1,4 @@
-package com.soner.emlakdeal
+package com.tvsbilisim.emlakdeal
 
 import io.flutter.embedding.android.FlutterActivity
 

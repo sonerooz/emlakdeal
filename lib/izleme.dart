@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
+import 'dart:io' show Platform;
+
+import 'package:http/http.dart' as http;
 import 'dart:isolate';
 import 'dart:ui';
 
@@ -157,7 +159,7 @@ class Izleme with WidgetsBindingObserver {
 
   // ------------------------------------------------------------ raporlama
   String _cihaz() {
-    final s = '${Platform.operatingSystem} ${Platform.operatingSystemVersion}';
+    final s = kIsWeb ? 'web' : '${Platform.operatingSystem} ${Platform.operatingSystemVersion}';
     return _kisalt(s, 120);
   }
 
@@ -315,23 +317,21 @@ class Izleme with WidgetsBindingObserver {
     for (final kok in kokler) {
       for (final yetkili in [true, false]) {
         if (yetkili && Hesap.o.token == null) continue;
-        final c = HttpClient()..connectionTimeout = const Duration(seconds: 6);
         try {
-          final r = await c.postUrl(Uri.parse('$kok/api/hata'));
-          if (yetkili)
-            r.headers.set('authorization', 'Bearer ${Hesap.o.token}');
-          r.headers.contentType = ContentType.json;
-          r.write(govde);
-          final y = await r.close().timeout(const Duration(seconds: 10));
-          await y.drain<void>();
+          final y = await http
+              .post(Uri.parse('$kok/api/hata'),
+                  headers: {
+                    if (yetkili) 'authorization': 'Bearer ${Hesap.o.token}',
+                    'content-type': 'application/json; charset=utf-8',
+                  },
+                  body: govde)
+              .timeout(const Duration(seconds: 12));
           if (y.statusCode < 300) return true;
           if (y.statusCode == 401) continue;
           if (y.statusCode < 500) return true;
           break;
         } catch (_) {
           break;
-        } finally {
-          c.close(force: true);
         }
       }
     }

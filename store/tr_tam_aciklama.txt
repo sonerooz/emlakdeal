@@ -10,13 +10,13 @@ NASIL OYNANIR
 NELER VAR
 • 2 ile 5 kişilik oyun: Botlara karşı tek başına ya da arkadaşlarınla çevrim içi.
 • Üç zorluk seviyesinde botlar: Kolay, Normal, Zor. Botlar oynarken konuşur.
-• Çevrim içi odalar: Oda kodu paylaş, arkadaşlarını davet et, birlikte oyna. İstersen oyun içi altınla bahisli oda kur.
+• Çevrim içi odalar: Oda kodu paylaş, arkadaşlarını davet et, birlikte oyna. İstersen oyun içi altınla giriş tutarlı oda kur.
 • 11 renkli tapu koleksiyonu: Türkiye şehirlerinden gerçek ilçe ve semt adları; ayrıca ulaşım ve altyapı kartları.
 • Üç boyutlu masa, akıcı kart animasyonları ve oyuna özel sesler.
 • Seviye atla, XP kazan, her gün yenilenen görevleri tamamla, günlük ödülünü topla.
 • Dükkândan oyun içi altınla kart arkaları ve masa temaları al. Gerçek parayla satın alma yoktur.
 • Başarımlar, liderlik tablosu, arkadaş listesi.
-• Giriş zorunlu değil: Misafir olarak hemen oyna. Dilersen Google, Facebook ya da e-posta ile bağla; misafir ilerlemen kaybolmaz, hesabına eklenir.
+• Giriş zorunlu değil: Misafir olarak hemen oyna. Dilersen Google ya da e-posta ile bağla; misafir ilerlemen kaybolmaz, hesabına eklenir.
 • Türkçe ve İngilizce arayüz ve seslendirme.
 • Oyun içi öğretici kuralları adım adım gösterir.
 

@@ -30,13 +30,13 @@ NASIL OYNANIR
 NELER VAR
 • 2 ile 5 kişilik oyun: Botlara karşı tek başına ya da arkadaşlarınla çevrim içi.
 • Üç zorluk seviyesinde botlar: Kolay, Normal, Zor. Botlar oynarken konuşur.
-• Çevrim içi odalar: Oda kodu paylaş, arkadaşlarını davet et, birlikte oyna. İstersen oyun içi altınla bahisli oda kur.
+• Çevrim içi odalar: Oda kodu paylaş, arkadaşlarını davet et, birlikte oyna. İstersen oyun içi altınla giriş tutarlı oda kur.
 • 11 renkli tapu koleksiyonu: Türkiye şehirlerinden gerçek ilçe ve semt adları; ayrıca ulaşım ve altyapı kartları.
 • Üç boyutlu masa, akıcı kart animasyonları ve oyuna özel sesler.
 • Seviye atla, XP kazan, her gün yenilenen görevleri tamamla, günlük ödülünü topla.
 • Dükkândan oyun içi altınla kart arkaları ve masa temaları al. Gerçek parayla satın alma yoktur.
 • Başarımlar, liderlik tablosu, arkadaş listesi.
-• Giriş zorunlu değil: Misafir olarak hemen oyna. Dilersen Google, Facebook ya da e-posta ile bağla; misafir ilerlemen kaybolmaz, hesabına eklenir.
+• Giriş zorunlu değil: Misafir olarak hemen oyna. Dilersen Google ya da e-posta ile bağla; misafir ilerlemen kaybolmaz, hesabına eklenir.
 • Türkçe ve İngilizce arayüz ve seslendirme.
 • Oyun içi öğretici kuralları adım adım gösterir.
 
@@ -73,13 +73,13 @@ HOW TO PLAY
 FEATURES
 • 2 to 5 players: solo against bots or online with friends.
 • Bots on three difficulty levels: Easy, Normal, Hard. Bots talk while they play.
-• Online rooms: share a room code, invite friends and play together. Want more on the line? Create a room with an in-game gold stake.
+• Online rooms: share a room code, invite friends and play together. You can also create a room with an in-game gold entry fee.
 • An 11-colour property collection with real district names from Turkish cities, plus transport and utility cards.
 • A 3D table, smooth card animations and custom sound effects.
 • Level up, earn XP, finish daily missions and claim your daily reward.
 • Spend in-game gold in the shop on card backs and table themes. There are no real-money purchases.
 • Achievements, a leaderboard and a friends list.
-• No sign-up needed: jump in as a guest. Link Google, Facebook or email whenever you like; your guest progress is added to your account, not lost.
+• No sign-up needed: jump in as a guest. Link Google or email whenever you like; your guest progress is added to your account, not lost.
 • Turkish and English interface and voices.
 • A built-in tutorial teaches the rules step by step.
 
