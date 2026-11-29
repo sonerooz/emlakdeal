@@ -156,8 +156,10 @@ class _ProfilEkraniState extends State<ProfilEkrani> {
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             Text(t('Avatarını seç'), style: TextStyle(color: Colors.amber, fontSize: 20, fontWeight: FontWeight.w900)),
             const SizedBox(height: 14),
-            Wrap(spacing: 10, runSpacing: 10, alignment: WrapAlignment.center, children: [
-              for (final a in avatarlar)
+            Flexible(
+              child: SingleChildScrollView(
+                child: Wrap(spacing: 10, runSpacing: 10, alignment: WrapAlignment.center, children: [
+              for (final a in kullanilabilirAvatarlar(h.esyalar))
                 InkWell(
                   onTap: () => Navigator.pop(c, a),
                   borderRadius: BorderRadius.circular(30),
@@ -174,6 +176,8 @@ class _ProfilEkraniState extends State<ProfilEkrani> {
                   ),
                 ),
             ]),
+              ),
+            ),
           ]),
         ),
       ),

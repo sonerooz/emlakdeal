@@ -975,6 +975,9 @@ Future<({String? kimlik, String? ad, String? hata})> _sosyalDogrula(String sagla
 }
 
 final _yonetimAnahtar = Platform.environment['YONETIM_ANAHTAR'] ?? '';
+
+/// BILET_ZORUNLU=1: biletsiz bot sonucu reddedilir (eski uygulama sürümleri emekli olunca açılacak).
+final _biletZorunlu = Platform.environment['BILET_ZORUNLU'] == '1';
 /// Şikayet/engel olunca geliştiriciye bildirim: düz metin POST (ör. https://ntfy.sh/<konu>). Boşsa yalnız log.
 final _moderasyonBildirim = Platform.environment['MODERASYON_BILDIRIM_URL'] ?? '';
 
@@ -1152,6 +1155,7 @@ Future<void> _api(HttpRequest req) async {
         if (cihaz.length < 8) return yaz(400, {'hata': 'cihaz anahtarı yok'});
         if (!db.cihazVar(cihaz) && !_oranIzin('misafir', _ip(req), sinir: 5)) return yaz(429, {'hata': 'Çok fazla istek.'});
         final r = db.misafir(cihaz, nick: _str(govde['nick'], 40), avatar: _str(govde['avatar'], 40));
+        if (r.yeni) db.olayKaydet(kullaniciId: r.id, ad: 'hesap_acildi');
         return yaz(200, {'token': r.token, 'yeni': r.yeni, 'profil': db.profil(r.id)});
       case '/api/giris':
         final ep = (_str(govde['eposta'], 200) ?? '').trim().toLowerCase();
@@ -1177,6 +1181,7 @@ Future<void> _api(HttpRequest req) async {
         final r = db.sosyal(sag, k.kimlik!, bagla: onceki, nick: k.ad);
         if (r.hata != null) return yaz(409, {'hata': r.hata});
         if (db.yasakliMi(r.id!)) return yaz(403, {'hata': 'Bu hesap topluluk kurallarını ihlal ettiği için kapatıldı.'});
+        db.olayKaydet(kullaniciId: r.id, ad: 'giris', veri: jsonEncode(sag));
         return yaz(200, {'token': r.token, 'degisti': onceki != null && r.id != onceki, 'birlesti': r.birlesti, 'profil': db.profil(r.id!)});
       case '/api/cikis':
         if (token != null) db.oturumKapat(token);
@@ -1199,12 +1204,40 @@ Future<void> _api(HttpRequest req) async {
         if (kim == null) return yaz(401, {'hata': 'oturum yok'});
         // bir bot oyunu bu kadar kısa sürmez: sahte sonuç yağmuruna karşı dakikada en çok 2
         if (!_oranIzin('sonuc', '$kim', sinir: 2)) return yaz(429, {'hata': 'Çok fazla istek.'});
-        final r = db.sonuc(kim, kazandi: govde['kazandi'] == true, rakip: (govde['rakip'] is int ? govde['rakip'] as int : 1).clamp(1, 4), online: false, zorluk: (govde['zorluk'] is int ? govde['zorluk'] as int : 1).clamp(0, 2));
+var sRakip = (govde['rakip'] is int ? govde['rakip'] as int : 1).clamp(1, 4);
+        var sZorluk = (govde['zorluk'] is int ? govde['zorluk'] as int : 1).clamp(0, 2);
+        final bilet = _str(govde['bilet'], 100);
+        if (bilet != null) {
+          // biletli sonuç: rakip sayısı ve zorluk oyun başında bildirilenden alınır, süre denetlenir
+          final b = db.biletKullan(kim, bilet);
+          if (b.hata != null) {
+            db.olayKaydet(kullaniciId: kim, ad: 'sonuc_red', veri: jsonEncode(b.hata));
+            return yaz(400, {'hata': 'Oyun doğrulanamadı.'});
+          }
+          sRakip = b.rakip;
+          sZorluk = b.zorluk;
+        } else if (_biletZorunlu) {
+          return yaz(400, {'hata': 'Lütfen uygulamayı güncelle.'});
+        }
+        final r = db.sonuc(kim, kazandi: govde['kazandi'] == true, rakip: sRakip, online: false, zorluk: sZorluk);
         final bl = govde['basarimlar'];
         for (final b in (bl is List ? bl.take(30) : const [])) {
           if (b is String) db.basarimEkle(kim, b);
         }
         return yaz(200, r);
+      case '/api/oyun_basla': // bot oyunu bileti
+        if (kim == null) return yaz(401, {'hata': 'oturum yok'});
+        if (req.method != 'POST') return yaz(405, {'hata': 'POST gerekli'});
+        if (!_oranIzin('bilet', '$kim', sinir: 6)) return yaz(429, {'hata': 'Çok fazla istek.'});
+        return yaz(200, {'bilet': db.biletAc(kim, rakip: govde['rakip'] is int ? govde['rakip'] as int : 1, zorluk: govde['zorluk'] is int ? govde['zorluk'] as int : 1)});
+      case '/api/basarimlar': // {basarimlar: [...]} cihazdakileri ekler; hesabın tüm rozetlerini döner
+        if (kim == null) return yaz(401, {'hata': 'oturum yok'});
+        if (!_oranIzin('basarim', '$kim', sinir: 10)) return yaz(429, {'hata': 'Çok fazla istek.'});
+        final gelen = govde['basarimlar'];
+        for (final b in (gelen is List ? gelen.take(30) : const [])) {
+          if (b is String && Db.bilinenBasarimlar.contains(b)) db.basarimEkle(kim, b);
+        }
+        return yaz(200, {'basarimlar': db.basarimListe(kim)});
       case '/api/gorevler':
         if (kim == null) return yaz(401, {'hata': 'oturum yok'});
         if (db.misafirMi(kim)) return yaz(403, {'hata': 'Günlük görevler için giriş yapmalısın.', 'misafir': true});
@@ -1215,20 +1248,31 @@ Future<void> _api(HttpRequest req) async {
         if (db.misafirMi(kim)) return yaz(403, {'hata': 'Günlük görevler için giriş yapmalısın.', 'misafir': true});
         final gr = db.gorevAl(kim, _str(govde['gorev'], 40) ?? '');
         if (gr == null) return yaz(400, {'hata': 'Görev ödülü alınamaz.'});
+        db.olayKaydet(kullaniciId: kim, ad: 'gorev_odul');
         return yaz(200, {...gr, 'gorevler': db.gorevler(kim), 'tumOdul': db.tumGorevDurumu(kim), 'profil': db.profil(kim)});
       case '/api/bonus':
         if (kim == null) return yaz(401, {'hata': 'oturum yok'});
-        if (db.misafirMi(kim)) return yaz(403, {'hata': 'Günlük ödül için giriş yapmalısın.', 'misafir': true});
-        return yaz(200, db.bonusAl(kim));
+        if (db.misafirMi(kim)) {
+          db.olayKaydet(kullaniciId: kim, ad: 'misafir_duvari', veri: '"bonus"');
+          return yaz(403, {'hata': 'Günlük ödül için giriş yapmalısın.', 'misafir': true});
+        }
+        final bn = db.bonusAl(kim);
+        if (bn['alindi'] == true) db.olayKaydet(kullaniciId: kim, ad: 'gunluk_odul');
+        return yaz(200, bn);
       case '/api/liderlik':
+        if (req.uri.queryParameters['tur'] == 'hafta') return yaz(200, db.haftaLiderlik(kim));
         return yaz(200, db.liderlik());
       case '/api/magaza':
         return yaz(200, [for (final e in Db.magaza.entries) {'id': e.key, 'ad': e.value.$1, 'fiyat': e.value.$2, 'tur': e.value.$3}]);
       case '/api/satin_al':
         if (kim == null) return yaz(401, {'hata': 'oturum yok'});
-        if (db.misafirMi(kim)) return yaz(403, {'hata': 'Satın almak için giriş yapmalısın.', 'misafir': true});
+        if (db.misafirMi(kim)) {
+          db.olayKaydet(kullaniciId: kim, ad: 'misafir_duvari', veri: '"satin_al"');
+          return yaz(403, {'hata': 'Satın almak için giriş yapmalısın.', 'misafir': true});
+        }
         final h = db.satinAl(kim, _str(govde['esya'], 40) ?? '');
         if (h != null) return yaz(400, {'hata': h});
+        db.olayKaydet(kullaniciId: kim, ad: 'satin_al', veri: jsonEncode(_str(govde['esya'], 40)));
         return yaz(200, db.profil(kim));
       case '/api/secim':
         if (kim == null) return yaz(401, {'hata': 'oturum yok'});
@@ -1242,6 +1286,8 @@ Future<void> _api(HttpRequest req) async {
           if (!_oranIzin('arkadas', '$kim', sinir: 20)) return yaz(429, {'hata': 'Çok fazla istek.'});
           if (govde['sil'] == true) {
             db.arkadasSil(kim, _str(govde['nick'], 40) ?? '');
+          } else if (govde['red'] == true) {
+            db.arkadasReddet(kim, _str(govde['nick'], 40) ?? '');
           } else {
             final h = db.arkadasEkle(kim, _str(govde['nick'], 40) ?? '');
             if (h != null) return yaz(400, {'hata': h});
@@ -1253,7 +1299,17 @@ Future<void> _api(HttpRequest req) async {
           a['cevrimici'] = c != null && c.ws.readyState == WebSocket.open;
           a['odada'] = c?.oda?.kod;
         }
+        // v=2: gelen istekler de döner (eski sürümler düz liste bekler)
+        if (req.uri.queryParameters['v'] == '2') return yaz(200, {'arkadaslar': l, 'istekler': db.arkadasIstekleri(kim)});
         return yaz(200, l);
+      case '/api/oyuncu': // {nick} -> başka oyuncunun herkese açık profili
+        if (kim == null) return yaz(401, {'hata': 'oturum yok'});
+        if (!_oranIzin('oyuncu', '$kim', sinir: 40)) return yaz(429, {'hata': 'Çok fazla istek.'});
+        final op = db.oyuncuProfil(kim, _str(govde['nick'], 40) ?? '');
+        if (op == null) return yaz(404, {'hata': 'Böyle bir oyuncu yok.'});
+        final oc = cevrimici[db.idBul(op['nick'] as String)];
+        op['cevrimici'] = op['iliski'] == 'arkadas' && oc != null && oc.ws.readyState == WebSocket.open; // çevrim içi durumu yalnız arkadaşa
+        return yaz(200, op);
       case '/api/gecmis':
         if (kim == null) return yaz(401, {'hata': 'oturum yok'});
         return yaz(200, db.gecmis(kim));

@@ -1,6 +1,14 @@
 /// Ana ekran, ayarlar, hesap, günlük ödül, ses servisi metinleri (Türkçe → İngilizce).
 const Map<String, String> enAna = {
   '🎉 Oyun daveti': '🎉 Game invite',
+  '🎁 Günlük ödülün hazır': '🎁 Your daily reward is ready',
+  'Bugünkü altınını al, serini bozma.': "Collect today's gold and keep your streak.",
+  '🏆 Haftalık yarış bu gece bitiyor': '🏆 The weekly race ends tonight',
+  'Son oyunlarınla sıranı yükselt, ilk 10 altın kazanıyor.': 'Climb with a few more games; the top 10 win gold.',
+  '🃏 Masa seni bekliyor': '🃏 The table is waiting',
+  'Bir el Emlak Deal? Botlar da arkadaşların da hazır.': 'A round of Emlak Deal? Bots and friends are ready.',
+  '⏳ Sıra sende!': '⏳ Your turn!',
+  'Rakiplerin seni bekliyor, hamleni yap.': 'Your opponents are waiting. Make your move.',
   '{kim} seni "{oda}" odasına çağırıyor.': '{kim} is inviting you to the room "{oda}".',
   'Şimdi değil': 'Not now',
   'Katıl': 'Join',

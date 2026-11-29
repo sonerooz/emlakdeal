@@ -23,6 +23,7 @@ import 'ui/sosyal_ekrani.dart';
 import 'ui/profil_ekrani.dart';
 import 'ui/basarimlar_ekrani.dart';
 import 'ui/ogretici.dart';
+import 'bildirim.dart';
 import 'ui/guvenlik.dart' show KosullarOnayEkrani;
 
 Future<void> main() async {
@@ -33,9 +34,13 @@ Future<void> main() async {
     Dil.o.baslat();
     await BasarimDurumu.o.yukle();
     await Hesap.o.yukle();
-    Hesap.o.baglan().then(
-      (_) => kartArkasiStili = Hesap.o.kartArkasi,
-    ); // arka planda; sunucu yoksa sessiz
+    unawaited(Bildirim.o.baslat());
+    Hesap.o.baglan().then((_) {
+      kartArkasiStili = Hesap.o.kartArkasi;
+      Bildirim.o.planla(); // profil geldi: misafir mi, ona göre hatırlatmalar
+      Hesap.o.basarimEsitle();
+      Izleme.o.olaylariGonder(); // misafir hesap gelmeden atılan olaylar (ilk açılıştaki öğretici)
+    }); // arka planda; sunucu yoksa sessiz
     SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
     AudioPlayer.global.setAudioContext(
       AudioContextConfig(focus: AudioContextConfigFocus.mixWithOthers).build(),
@@ -109,6 +114,7 @@ class _MenuScreenState extends State<MenuScreen> {
   }
 
   void _davetGeldi(String kim, String oda) {
+    Bildirim.o.davet(kim, oda); // uygulama arka plandaysa bildirim olarak da göster
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -221,6 +227,7 @@ class _MenuScreenState extends State<MenuScreen> {
 
   Future<void> _odulKontrol() async {
     await Hesap.o.baglan();
+    Izleme.o.olaylariGonder();
     if (!mounted) return;
     setState(() {});
     if (_odulGosterildi || Hesap.o.misafir || !Hesap.o.bonusHazir) return;

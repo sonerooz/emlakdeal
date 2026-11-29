@@ -51,7 +51,19 @@ const xp2Suresi = Duration(hours: 1);
 
 /// Bot takma adları (nick göstermek için).
 const botAdlari = ['Kerem', 'Elif', 'Can', 'Zeynep', 'Mert', 'Defne', 'Emre', 'Nehir', 'Burak', 'Ece', 'Deniz', 'Selin', 'Arda', 'Lara', 'Kaan', 'Mina'];
-const avatarlar = ['🦊', '🐻', '🐼', '🦁', '🐯', '🐸', '🐵', '🦄', '🐙', '🦉', '🐧', '🐨', '🐲', '🦋', '🐺', '🦩', '🐘'];
+/// Herkese açık avatarlar: hayvanlar + insanlar.
+const avatarlar = ['🦊', '🐻', '🐼', '🦁', '🐯', '🐸', '🐵', '🦄', '🐙', '🦉', '🐧', '🐨', '🐲', '🦋', '🐺', '🦩', '🐘', '😎', '🤠', '🧑', '👩', '👨', '🧔', '👵', '👴', '👧', '🧒'];
+
+/// Dükkândan alınan avatar paketleri: eşya kimliği → avatarlar.
+const avatarPaketleri = <String, List<String>>{
+  'avatar_paket': ['🐉', '🦅', '🦈', '🐬', '🦖', '🦚', '🦂', '🐆'],
+  'avatar_meslek': ['🧑‍💼', '👷', '🕵️', '🧑‍🍳', '🧑‍🚀', '🧑‍⚖️', '🧑‍🎨', '🧑‍🔧'],
+  'avatar_emlak': ['🏠', '🏰', '🏦', '💎', '💰', '🎩', '🔑', '🚀'],
+  'avatar_efsane': ['🧙', '🦸', '🥷', '🧛', '🧞', '🤴', '👸', '🤖'],
+};
+
+/// Bu eşyalara sahip oyuncunun seçebileceği tüm avatarlar.
+List<String> kullanilabilirAvatarlar(Iterable<String> esyalar) => [...avatarlar, for (final e in avatarPaketleri.entries) if (esyalar.contains(e.key)) ...e.value];
 
 /// Oyun içi sesler: 0,2,4 erkek; 1,3,5 kadın (klip dosyalarındaki ses sırası).
 const sesAdlari = ['Orus', 'Kore', 'Puck', 'Leda', 'Charon', 'Aoede'];

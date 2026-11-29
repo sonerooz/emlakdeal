@@ -338,9 +338,24 @@ class Izleme with WidgetsBindingObserver {
     return false;
   }
 
+  /// Oturum açılmadan (ilk açılışta misafir hesap henüz gelmeden) atılan olaylar burada bekler.
+  final _bekleyenOlay = <Map<String, dynamic>>[];
+
   Future<void> olay(String ad, [Map<String, dynamic>? veri]) async {
     iz('olay: $ad');
-    unawaited(Hesap.o.gonder('/api/olay', {'ad': ad, 'veri': veri}));
+    _bekleyenOlay.add({'ad': ad, 'veri': veri});
+    if (_bekleyenOlay.length > 30) _bekleyenOlay.removeAt(0);
+    olaylariGonder();
+  }
+
+  /// Bekleyen olayları yollar; oturum yoksa bekletir (Hesap.baglan bitince yeniden çağrılır).
+  void olaylariGonder() {
+    if (Hesap.o.token == null) return;
+    final liste = List.of(_bekleyenOlay);
+    _bekleyenOlay.clear();
+    for (final o in liste) {
+      unawaited(Hesap.o.gonder('/api/olay', o));
+    }
   }
 }
 

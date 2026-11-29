@@ -49,6 +49,13 @@ class BasarimDurumu {
     return yeni;
   }
 
+  /// Sunucudan gelen rozetleri sessizce ekler (bilinmeyen kimlikler atlanır).
+  void disaridanAc(Iterable<String> idler) {
+    final once = acik.length;
+    acik.addAll(idler.where((id) => basarimlar.any((b) => b.id == id)));
+    if (acik.length != once) _p?.setStringList('basarim', acik.toList());
+  }
+
   void seriGuncelle(bool kazandi) {
     seri = kazandi ? seri + 1 : 0;
     _p?.setInt('seri', seri);

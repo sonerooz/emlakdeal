@@ -167,8 +167,177 @@ class Db {
     _db.execute('CREATE INDEX IF NOT EXISTS ix_hata_anahtar ON hatalar(anahtar)');
     _db.execute('CREATE INDEX IF NOT EXISTS ix_gecmis_kullanici ON oyun_gecmisi(kullanici_id)');
     _db.execute('CREATE INDEX IF NOT EXISTS ix_lider ON kullanicilar(level DESC, xp DESC)');
+    // Ölçüm: oyuncunun etkin olduğu günler (tutunma hesabı için; ad/anahtar tutmaz).
+    _db.execute('CREATE TABLE IF NOT EXISTS etkin_gun (kullanici_id INTEGER NOT NULL, gun TEXT NOT NULL, PRIMARY KEY (kullanici_id, gun))');
+    _db.execute('CREATE INDEX IF NOT EXISTS ix_etkin_gun ON etkin_gun(gun)');
+    _db.execute('CREATE INDEX IF NOT EXISTS ix_olay_ad ON olaylar(ad, tarih)');
+    // Haftalık yarış: Pazartesi 00:00 (TR) başlar; oyun başına puan birikir, hafta bitince ilk 10 altın alır.
+    _db.execute("""CREATE TABLE IF NOT EXISTS hafta_puan (kullanici_id INTEGER NOT NULL, hafta TEXT NOT NULL, puan INTEGER NOT NULL DEFAULT 0,
+      oyun INTEGER NOT NULL DEFAULT 0, galibiyet INTEGER NOT NULL DEFAULT 0, odul_alindi INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (kullanici_id, hafta))""");
+    _db.execute('CREATE INDEX IF NOT EXISTS ix_hafta ON hafta_puan(hafta, puan DESC)');
+    // Bot oyunu bileti: oyun başında alınır, sonuç yalnız bu biletle ve makul bir süre sonra kabul edilir.
+    _db.execute('CREATE TABLE IF NOT EXISTS biletler (bilet TEXT PRIMARY KEY, kullanici_id INTEGER NOT NULL, baslangic TEXT NOT NULL, rakip INTEGER NOT NULL, zorluk INTEGER NOT NULL)');
+    _db.execute('CREATE INDEX IF NOT EXISTS ix_bilet_kim ON biletler(kullanici_id)');
+    _etkinGeriDoldur();
     _misafirleriAdlandir();
     _guvenlikGocu();
+  }
+
+  /// Eski kayıtlardan bilinen etkin günler (kayıt, son giriş, olaylar, biten oyunlar). Tekrar çalışması zararsız.
+  void _etkinGeriDoldur() {
+    _db.execute('INSERT OR IGNORE INTO etkin_gun SELECT id, substr(olusturma, 1, 10) FROM kullanicilar');
+    _db.execute('INSERT OR IGNORE INTO etkin_gun SELECT id, substr(son_giris, 1, 10) FROM kullanicilar');
+    _db.execute('INSERT OR IGNORE INTO etkin_gun SELECT o.kullanici_id, substr(o.tarih, 1, 10) FROM olaylar o JOIN kullanicilar k ON k.id = o.kullanici_id');
+    _db.execute('INSERT OR IGNORE INTO etkin_gun SELECT kullanici_id, substr(tarih, 1, 10) FROM oyun_gecmisi');
+  }
+
+  // ---- Bot oyunu bileti ----
+  /// Bir bot oyununun en kısa gerçekçi süresi (saniye). Daha kısa süren "oyun" sonucu kabul edilmez.
+  static const biletEnAzSaniye = 60;
+  static const _biletOmur = Duration(days: 3); // yarım kalan oyun sonradan sürdürülebilir
+
+  /// Yeni bot oyunu için bilet. Oyuncu başına en çok 5 açık bilet tutulur (eskiler silinir).
+  String biletAc(int kim, {required int rakip, required int zorluk}) {
+    _db.execute('DELETE FROM biletler WHERE baslangic < ?', [_onceki(_biletOmur)]);
+    _db.execute('DELETE FROM biletler WHERE kullanici_id = ? AND bilet NOT IN (SELECT bilet FROM biletler WHERE kullanici_id = ? ORDER BY baslangic DESC LIMIT 4)', [kim, kim]);
+    final b = _token();
+    _db.execute('INSERT INTO biletler (bilet, kullanici_id, baslangic, rakip, zorluk) VALUES (?, ?, ?, ?, ?)', [b, kim, _simdi(), rakip.clamp(1, 4), zorluk.clamp(0, 2)]);
+    return b;
+  }
+
+  /// Bileti tüketir. Geçerliyse oyunun başta bildirilen ayarları döner; değilse hata ('yok' | 'erken').
+  ({int rakip, int zorluk, String? hata}) biletKullan(int kim, String bilet) {
+    final r = _db.select('SELECT baslangic, rakip, zorluk FROM biletler WHERE bilet = ? AND kullanici_id = ?', [bilet, kim]);
+    if (r.isEmpty) return (rakip: 1, zorluk: 1, hata: 'yok');
+    final gecen = DateTime.now().toUtc().difference(DateTime.parse(r.first['baslangic'] as String)).inSeconds;
+    if (gecen < biletEnAzSaniye) return (rakip: 1, zorluk: 1, hata: 'erken'); // bilet durur: oyun gerçekten sürüyorsa sonra geçerli olur
+    _db.execute('DELETE FROM biletler WHERE bilet = ?', [bilet]);
+    return (rakip: r.first['rakip'] as int, zorluk: r.first['zorluk'] as int, hata: null);
+  }
+
+  // ---- Haftalık yarış ----
+  /// Haftalık ödüller: 1., 2., 3. ve 4-10. sıra.
+  static const haftaOdulleri = [2000, 1200, 800];
+  static const haftaOdulDiger = 300; // 4-10. sıra
+  static int haftaOdulu(int sira) => sira <= 0 || sira > 10 ? 0 : (sira <= 3 ? haftaOdulleri[sira - 1] : haftaOdulDiger);
+
+  /// Oyun başına haftalık puan: online oyun botlu oyundan, galibiyet yenilgiden değerlidir.
+  static int haftaPuani({required bool kazandi, required bool online, int zorluk = 1}) =>
+      online ? (kazandi ? 25 : 8) : (kazandi ? const [5, 7, 10][zorluk.clamp(0, 2)] : 2);
+
+  /// Türkiye saatiyle içinde bulunulan haftanın Pazartesi'si (YYYY-MM-DD); [geri] hafta öncesi.
+  static String haftaKodu({int geri = 0, DateTime? an}) {
+    final t = (an ?? DateTime.now()).toUtc().add(const Duration(hours: 3));
+    final pzt = DateTime.utc(t.year, t.month, t.day).subtract(Duration(days: t.weekday - 1 + 7 * geri));
+    return pzt.toIso8601String().substring(0, 10);
+  }
+
+  void _haftaEkle(int id, int puan, bool kazandi) {
+    final h = haftaKodu();
+    _db.execute('INSERT OR IGNORE INTO hafta_puan (kullanici_id, hafta) VALUES (?, ?)', [id, h]);
+    _db.execute('UPDATE hafta_puan SET puan = puan + ?, oyun = oyun + 1, galibiyet = galibiyet + ? WHERE kullanici_id = ? AND hafta = ?', [puan, kazandi ? 1 : 0, id, h]);
+  }
+
+  /// Bir haftanın sırası (yalnız girişli hesaplar): eşit puanda önce o puana ulaşan değil, kimliği küçük olan üstte.
+  List<Map<String, dynamic>> _haftaSira(String hafta, {int limit = 50}) => [
+        for (final r in _db.select('SELECT k.id, k.nick, k.avatar, k.level, h.puan, h.oyun, h.galibiyet FROM hafta_puan h JOIN kullanicilar k ON k.id = h.kullanici_id '
+            'WHERE h.hafta = ? AND h.puan > 0 AND k.yasakli = 0 AND ${_girisli.replaceAll('eposta', 'k.eposta').replaceAll('google_id', 'k.google_id').replaceAll('facebook_id', 'k.facebook_id').replaceAll('apple_id', 'k.apple_id')} '
+            'ORDER BY h.puan DESC, h.galibiyet DESC, k.id LIMIT ?', [hafta, limit]))
+          {'id': r['id'], 'nick': r['nick'], 'avatar': r['avatar'], 'level': r['level'], 'puan': r['puan'], 'oyun': r['oyun'], 'galibiyet': r['galibiyet']}
+      ];
+
+  int _haftaSiram(int id, String hafta) {
+    final l = _haftaSira(hafta, limit: 100000);
+    final i = l.indexWhere((e) => e['id'] == id);
+    return i < 0 ? 0 : i + 1;
+  }
+
+  /// Bu haftanın ilk 50'si + [kim]in sırası; geçen haftadan alınmamış ödül varsa verir ve bildirir.
+  Map<String, dynamic> haftaLiderlik(int? kim) {
+    final h = haftaKodu();
+    final ilk = _haftaSira(h);
+    final t = DateTime.now().toUtc().add(const Duration(hours: 3));
+    final bitis = DateTime.utc(t.year, t.month, t.day).add(Duration(days: 8 - t.weekday)).difference(t).inSeconds;
+    final cikti = <String, dynamic>{
+      'hafta': h,
+      'kalanSaniye': bitis,
+      'oduller': {'ilk': haftaOdulleri, 'diger': haftaOdulDiger},
+      'ilk': [for (final e in ilk) {...e}..remove('id')],
+    };
+    if (kim == null) return cikti;
+    final benim = _db.select('SELECT puan, oyun, galibiyet FROM hafta_puan WHERE kullanici_id = ? AND hafta = ?', [kim, h]);
+    cikti['ben'] = {
+      'puan': benim.isEmpty ? 0 : benim.first['puan'],
+      'sira': misafirMi(kim) ? 0 : _haftaSiram(kim, h),
+      'misafir': misafirMi(kim),
+    };
+    // geçen haftaların alınmamış ödülü (en yenisi gösterilir; hepsi kapatılır)
+    for (final r in _db.select('SELECT hafta FROM hafta_puan WHERE kullanici_id = ? AND hafta < ? AND odul_alindi = 0 ORDER BY hafta DESC', [kim, h])) {
+      final eski = r['hafta'] as String;
+      final sira = misafirMi(kim) ? 0 : _haftaSiram(kim, eski);
+      final altin = haftaOdulu(sira);
+      _db.execute('UPDATE hafta_puan SET odul_alindi = 1 WHERE kullanici_id = ? AND hafta = ?', [kim, eski]);
+      if (altin > 0) {
+        _db.execute('UPDATE kullanicilar SET altin = altin + ? WHERE id = ?', [altin, kim]);
+        cikti['odul'] ??= {'hafta': eski, 'sira': sira, 'altin': altin};
+      }
+    }
+    if (cikti['odul'] != null) cikti['profil'] = profil(kim);
+    return cikti;
+  }
+
+  final _etkinSon = <int, String>{};
+
+  /// Oyuncuyu bugün (UTC) etkin sayar; aynı gün için veritabanına yalnız bir kez yazar.
+  void _etkin(int id) {
+    final gun = _simdi().substring(0, 10);
+    if (_etkinSon[id] == gun) return;
+    if (_etkinSon.length > 50000) _etkinSon.clear();
+    _etkinSon[id] = gun;
+    _db.execute('INSERT OR IGNORE INTO etkin_gun (kullanici_id, gun) VALUES (?, ?)', [id, gun]);
+  }
+
+  /// Huni ve tutunma: kayıt gününe göre kümeler + günlük etkinlik + olay sayıları. Yalnız sayılar döner.
+  Map<String, dynamic> huni({int gun = 14}) {
+    final bas = _onceki(Duration(days: gun)).substring(0, 10);
+    final bugun = _simdi().substring(0, 10);
+    int gunFarki(String a, String b) => DateTime.parse(b).difference(DateTime.parse(a)).inDays;
+    final kumeler = <Map<String, dynamic>>[];
+    for (final r in _db.select("SELECT substr(olusturma, 1, 10) g, count(*) n FROM kullanicilar WHERE substr(olusturma, 1, 10) >= ? GROUP BY g ORDER BY g DESC", [bas])) {
+      final g = r['g'] as String;
+      int say(String sql) => _db.select(sql, [g]).first['c'] as int;
+      const kume = "SELECT id FROM kullanicilar WHERE substr(olusturma, 1, 10) = ?";
+      int donen(int n) => say("SELECT count(DISTINCT e.kullanici_id) c FROM etkin_gun e WHERE e.kullanici_id IN ($kume) AND e.gun = date(substr('$g', 1, 10), '+$n day')");
+      final yas = gunFarki(g, bugun);
+      kumeler.add({
+        'gun': g,
+        'yeni': r['n'],
+        'girisli': say("SELECT count(*) c FROM kullanicilar WHERE substr(olusturma, 1, 10) = ? AND $_girisli"),
+        'ogretici': say("SELECT count(DISTINCT kullanici_id) c FROM olaylar WHERE ad IN ('ogretici_bitti', 'ogretici_atlandi') AND kullanici_id IN ($kume)"),
+        'oyunBasladi': say("SELECT count(DISTINCT kullanici_id) c FROM olaylar WHERE ad = 'oyun_basladi' AND kullanici_id IN ($kume)"),
+        'oyunBitti': say("SELECT count(DISTINCT kullanici_id) c FROM oyun_gecmisi WHERE kullanici_id IN ($kume)"),
+        'online': say("SELECT count(DISTINCT kullanici_id) c FROM oyun_gecmisi WHERE mod = 'online' AND kullanici_id IN ($kume)"),
+        // henüz o güne gelinmediyse null (0 ile karışmasın)
+        'd1': yas >= 1 ? donen(1) : null,
+        'd3': yas >= 3 ? donen(3) : null,
+        'd7': yas >= 7 ? donen(7) : null,
+      });
+    }
+    final gunluk = <Map<String, dynamic>>[
+      for (final r in _db.select('SELECT gun, count(*) n FROM etkin_gun WHERE gun >= ? GROUP BY gun ORDER BY gun DESC', [bas]))
+        {
+          'gun': r['gun'],
+          'etkin': r['n'],
+          'oyunBasladi': _db.select("SELECT count(*) c FROM olaylar WHERE ad = 'oyun_basladi' AND substr(tarih, 1, 10) = ?", [r['gun']]).first['c'],
+          'oyunBitti': _db.select('SELECT count(*) c FROM oyun_gecmisi WHERE substr(tarih, 1, 10) = ?', [r['gun']]).first['c'],
+          'onlineBitti': _db.select("SELECT count(*) c FROM oyun_gecmisi WHERE mod = 'online' AND substr(tarih, 1, 10) = ?", [r['gun']]).first['c'],
+        }
+    ];
+    final olaylar = <Map<String, dynamic>>[
+      for (final r in _db.select('SELECT ad, count(*) n, count(DISTINCT kullanici_id) k FROM olaylar WHERE substr(tarih, 1, 10) >= ? GROUP BY ad ORDER BY n DESC LIMIT 60', [bas]))
+        {'ad': r['ad'], 'adet': r['n'], 'kisi': r['k']}
+    ];
+    return {'gunSayisi': gun, 'kumeler': kumeler, 'gunluk': gunluk, 'olaylar': olaylar};
   }
 
   /// Eski kayıtları güvenli biçime taşır: düz metin oturum token'ları özetlenir,
@@ -361,6 +530,7 @@ class Db {
     return {
       ...bonusDurumu(id),
       'gorevHazir': gorevHazirSayisi(id),
+      'arkadasIstek': arkadasIstekSayisi(id),
       'botKota': botKotaDurumu(id),
       'misafir': misafirMi(id),
       'id': r['id'],
@@ -421,6 +591,7 @@ class Db {
     final ad = _misafirAdi(cihaz);
     _db.execute("INSERT INTO kullanicilar (nick, avatar, cihaz_anahtari, olusturma, son_giris) VALUES (?, 'misafir', ?, ?, ?)", [ad, cihaz, _simdi(), _simdi()]);
     final id = _db.lastInsertRowId;
+    _etkin(id);
     return (id: id, token: oturumAc(id), yeni: true);
   }
 
@@ -515,6 +686,7 @@ class Db {
   }
 
   String oturumAc(int id) {
+    _etkin(id); // her giriş yolu buradan geçer: oyuncu bugün etkin
     final t = _token();
     _db.execute('INSERT INTO oturumlar (token, kullanici_id, olusturma, son_kullanim) VALUES (?, ?, ?, ?)', [_tokenOzet(t), id, _simdi(), _simdi()]);
     return t;
@@ -528,6 +700,7 @@ class Db {
     final r = _db.select('SELECT o.kullanici_id FROM oturumlar o JOIN kullanicilar k ON k.id = o.kullanici_id WHERE o.token = ? AND k.yasakli = 0', [oz]);
     if (r.isEmpty) return null;
     _db.execute('UPDATE oturumlar SET son_kullanim = ? WHERE token = ?', [_simdi(), oz]);
+    _etkin(r.first['kullanici_id'] as int);
     return r.first['kullanici_id'] as int;
   }
 
@@ -545,7 +718,7 @@ class Db {
       _db.execute('UPDATE kullanicilar SET nick = ? WHERE id = ?', [n, id]);
     }
     if (avatar != null) {
-      if (!avatarlar.contains(avatar)) return 'Geçersiz avatar.';
+      if (!kullanilabilirAvatarlar(esyalar(id)).contains(avatar)) return 'Geçersiz avatar.';
       _db.execute('UPDATE kullanicilar SET avatar = ? WHERE id = ?', [avatar, id]);
     }
     return null;
@@ -613,6 +786,7 @@ class Db {
     final lv = _xpEkle(id, xp);
     _db.execute('INSERT INTO oyun_gecmisi (kullanici_id, tarih, mod, kazandi, rakip, zorluk, xp, altin) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
         [id, _simdi(), online ? 'online' : 'bot', kazandi ? 1 : 0, rakip, zorluk, xp, altin]);
+    _haftaEkle(id, haftaPuani(kazandi: kazandi, online: online, zorluk: zorluk), kazandi);
     if (!misafirMi(id)) {
       _gorevIlerlet(id, {
         'oyna': 1,
@@ -764,6 +938,11 @@ class Db {
     return n;
   }
 
+  /// Uygulamanın tanıdığı rozetler (lib/basarimlar.dart ile aynı liste).
+  static const bilinenBasarimlar = {'ilk_galibiyet', 'uc_galibiyet', 'on_galibiyet', 'on_oyun', 'dort_bot', 'zor_bot', 'zengin', 'haciz', 'reddet', 'online', 'seri', 'hizli'};
+
+  List<String> basarimListe(int id) => [for (final b in _db.select('SELECT basarim FROM basarimlar WHERE kullanici_id = ?', [id])) b['basarim'] as String];
+
   void basarimEkle(int id, String basarim) {
     if (!RegExp(r'^[a-z0-9_]{2,32}$').hasMatch(basarim)) return;
     if ((_db.select('SELECT COUNT(*) AS n FROM basarimlar WHERE kullanici_id = ?', [id]).first['n'] as int) >= 100) return;
@@ -780,6 +959,9 @@ class Db {
     'masa_lacivert': ('Lacivert Çuha', 400, 'masa'),
     'masa_siyah': ('Siyah Çuha (VIP)', 800, 'masa'),
     'avatar_paket': ('Özel Avatarlar (8 adet)', 600, 'avatar'),
+    'avatar_meslek': ('Meslek Avatarları (8 adet)', 500, 'avatar'),
+    'avatar_emlak': ('Emlak Kralı Avatarları (8 adet)', 700, 'avatar'),
+    'avatar_efsane': ('Efsane Avatarlar (8 adet)', 900, 'avatar'),
     'xp2_saat': ('2x XP (1 saat)', 500, 'guclendirici'),
   };
 
@@ -839,6 +1021,60 @@ class Db {
             FROM arkadaslar a JOIN kullanicilar k ON k.id = a.arkadas_id WHERE a.kullanici_id = ? ORDER BY k.nick''', [id]))
           {'id': r['id'], 'nick': r['nick'], 'avatar': r['avatar'], 'level': r['level'], 'sonGiris': r['karsilikli'] == 1 ? r['son_giris'] : null, 'karsilikli': r['karsilikli'] == 1}
       ];
+
+  /// Bana arkadaşlık isteği gönderenler: beni eklemiş, benim henüz eklemediğim (ve engellemediğim) oyuncular.
+  List<Map<String, dynamic>> arkadasIstekleri(int id) => [
+        for (final r in _db.select('''SELECT k.nick, k.avatar, k.level FROM arkadaslar a JOIN kullanicilar k ON k.id = a.kullanici_id
+            WHERE a.arkadas_id = ? AND k.yasakli = 0
+              AND NOT EXISTS (SELECT 1 FROM arkadaslar b WHERE b.kullanici_id = a.arkadas_id AND b.arkadas_id = a.kullanici_id)
+              AND NOT EXISTS (SELECT 1 FROM engeller e WHERE e.kim = a.arkadas_id AND e.hedef = a.kullanici_id)
+            ORDER BY a.tarih DESC LIMIT 50''', [id]))
+          {'nick': r['nick'], 'avatar': r['avatar'], 'level': r['level']}
+      ];
+
+  int arkadasIstekSayisi(int id) => arkadasIstekleri(id).length;
+
+  /// Gelen isteği reddeder: karşı tarafın tek taraflı kaydı silinir.
+  void arkadasReddet(int id, String nick) {
+    _db.execute('DELETE FROM arkadaslar WHERE arkadas_id = ? AND kullanici_id = (SELECT id FROM kullanicilar WHERE nick = ?)', [id, nick.trim()]);
+  }
+
+  /// Başka bir oyuncunun herkese açık profili ve [kim] ile ilişkisi; oyuncu yoksa null.
+  /// iliski: ben | arkadas (karşılıklı) | giden (ben istek attım) | gelen (o istek attı) | engelli | '' (yok)
+  Map<String, dynamic>? oyuncuProfil(int kim, String nick) {
+    final r = _db.select('SELECT id, nick, avatar, xp, oyun, galibiyet, online_oyun, online_galibiyet, olusturma FROM kullanicilar WHERE nick = ? AND yasakli = 0', [nick.trim()]);
+    if (r.isEmpty) return null;
+    final o = r.first;
+    final id = o['id'] as int;
+    bool var_(int a, int b) => _db.select('SELECT 1 FROM arkadaslar WHERE kullanici_id = ? AND arkadas_id = ?', [a, b]).isNotEmpty;
+    final ben = var_(kim, id), oBeni = var_(id, kim);
+    final iliski = id == kim
+        ? 'ben'
+        : (engelliMi(kim, id) || engelliMi(id, kim))
+            ? 'engelli'
+            : ben && oBeni
+                ? 'arkadas'
+                : ben
+                    ? 'giden'
+                    : oBeni
+                        ? 'gelen'
+                        : '';
+    final h = _db.select('SELECT puan FROM hafta_puan WHERE kullanici_id = ? AND hafta = ?', [id, haftaKodu()]);
+    return {
+      'nick': o['nick'],
+      'avatar': o['avatar'],
+      'level': levelHesapla(o['xp'] as int).level,
+      'oyun': o['oyun'],
+      'galibiyet': o['galibiyet'],
+      'onlineOyun': o['online_oyun'],
+      'onlineGalibiyet': o['online_galibiyet'],
+      'haftaPuan': h.isEmpty ? 0 : h.first['puan'],
+      'uyelik': (o['olusturma'] as String).substring(0, 7),
+      'basarimlar': basarimListe(id),
+      'misafir': misafirMi(id),
+      'iliski': iliski,
+    };
+  }
 
   bool yasakliMi(int id) => _db.select('SELECT 1 FROM kullanicilar WHERE id = ? AND yasakli = 1', [id]).isNotEmpty;
 
@@ -923,6 +1159,7 @@ class Db {
         'hata24s': _db.select('SELECT count(*) c FROM hatalar WHERE COALESCE(son_gorulme, tarih) > ?', [_onceki(const Duration(days: 1))]).first['c'],
         'olay24s': _db.select('SELECT count(*) c FROM olaylar WHERE tarih > ?', [_onceki(const Duration(days: 1))]).first['c'],
         'sonHatalar': [for (final r in _db.select('SELECT tarih, mesaj FROM hatalar ORDER BY id DESC LIMIT 5')) {'tarih': r['tarih'], 'mesaj': r['mesaj']}],
+        'huni': huni(),
       };
 
   List<Map<String, dynamic>> liderlik({int limit = 50}) => [
@@ -1036,7 +1273,7 @@ class Db {
   void _hesapSilIc(int id) {
     _db.execute('BEGIN');
     try {
-      for (final t in ['oturumlar', 'oyun_gecmisi', 'basarimlar', 'esyalar']) {
+      for (final t in ['oturumlar', 'oyun_gecmisi', 'basarimlar', 'esyalar', 'etkin_gun', 'hafta_puan', 'biletler']) {
         _db.execute('DELETE FROM $t WHERE kullanici_id = ?', [id]);
       }
       _db.execute('DELETE FROM arkadaslar WHERE kullanici_id = ? OR arkadas_id = ?', [id, id]);

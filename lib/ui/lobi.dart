@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:math';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../ayarlar.dart';
 import '../dil.dart';
 import '../hesap.dart';
@@ -350,6 +352,22 @@ class _LobiEkraniState extends State<LobiEkrani> {
         for (final o in _liste) _odaSatiri(o),
       ];
 
+  /// Oda davetini WhatsApp'ta açar ya da panoya kopyalar (şifre mesaja yazılmaz; ayrıca söylenir).
+  Future<void> _odaPaylas(Map<String, dynamic> oda, {required bool whatsapp}) async {
+    final m = ScaffoldMessenger.of(context);
+    final metin = t("Emlak Deal'da masam hazır, gel oynayalım! 🃏\nOda kodu: {kod}\nUygulamada Online → Kodla katıl.\nİndir: {link}",
+        {'kod': oda['kod'], 'link': 'https://play.google.com/store/apps/details?id=com.tvsbilisim.emlakdeal'});
+    if (whatsapp) {
+      var ok = false;
+      try {
+        ok = await launchUrl(Uri.parse('https://wa.me/?text=${Uri.encodeComponent(metin)}'), mode: LaunchMode.externalApplication);
+      } catch (_) {}
+      if (ok) return;
+    }
+    await Clipboard.setData(ClipboardData(text: metin));
+    m.showSnackBar(SnackBar(content: Text(t('Davet kopyalandı; istediğin yere yapıştır.'))));
+  }
+
   List<Widget> _odaEkrani(Map<String, dynamic> oda) => [
         Center(
           child: Column(children: [
@@ -363,6 +381,18 @@ class _LobiEkraniState extends State<LobiEkrani> {
               icon: const Icon(Icons.person_add, color: Colors.amber),
               label: Text(t('Arkadaş davet et'), style: TextStyle(color: Colors.amber)),
             ),
+            Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+              TextButton.icon(
+                onPressed: () => _odaPaylas(oda, whatsapp: true),
+                icon: const Icon(Icons.chat, color: Colors.greenAccent),
+                label: Text(t("WhatsApp'tan çağır"), style: const TextStyle(color: Colors.greenAccent)),
+              ),
+              TextButton.icon(
+                onPressed: () => _odaPaylas(oda, whatsapp: false),
+                icon: const Icon(Icons.copy, color: Colors.white70, size: 18),
+                label: Text(t('Daveti kopyala'), style: const TextStyle(color: Colors.white70)),
+              ),
+            ]),
           ]),
         ),
         const SizedBox(height: 14),

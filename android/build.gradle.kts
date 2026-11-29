@@ -18,7 +18,7 @@ subprojects {
 subprojects {
     afterEvaluate {
         extensions.findByName("android")?.let {
-            (it as com.android.build.gradle.BaseExtension).compileSdkVersion(36)
+            (it as com.android.build.gradle.BaseExtension).compileSdkVersion(37) // flutter_local_notifications 37 ister
         }
     }
 }

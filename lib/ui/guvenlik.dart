@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../dil.dart';
+import '../basarimlar.dart';
 import '../hesap.dart';
 
 const _zemin = Color(0xFF123F2A);
@@ -179,20 +180,8 @@ Future<bool> kullaniciMenusu(BuildContext context, String nick, {String baglam =
   final sec = await showModalBottomSheet<String>(
     context: context,
     backgroundColor: _zemin,
-    builder: (c) => SafeArea(
-      child: Column(mainAxisSize: MainAxisSize.min, children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
-          child: Text(nick, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.amber, fontSize: 18, fontWeight: FontWeight.w900)),
-        ),
-        ListTile(leading: const Icon(Icons.flag_outlined, color: Colors.white), title: Text(t('Şikayet et'), style: const TextStyle(color: Colors.white)), onTap: () => Navigator.pop(c, 'sikayet')),
-        ListTile(
-          leading: Icon(engelli ? Icons.lock_open : Icons.block, color: engelli ? Colors.greenAccent : Colors.redAccent),
-          title: Text(engelli ? t('Engeli kaldır') : t('Engelle'), style: const TextStyle(color: Colors.white)),
-          onTap: () => Navigator.pop(c, 'engel'),
-        ),
-      ]),
-    ),
+    isScrollControlled: true,
+    builder: (c) => SafeArea(child: _OyuncuProfili(nick: nick, engelli: engelli)),
   );
   if (sec == null || !context.mounted) return false;
   if (sec == 'sikayet') {
@@ -467,4 +456,143 @@ class KosullarLinki extends StatelessWidget {
           label: Text(t('Kullanım Koşulları'), style: const TextStyle(decoration: TextDecoration.underline)),
         ),
       );
+}
+
+
+/// Başka oyuncunun profili: istatistikler, rozetler, arkadaşlık düğmesi; altında şikayet / engelle.
+class _OyuncuProfili extends StatefulWidget {
+  const _OyuncuProfili({required this.nick, required this.engelli});
+  final String nick;
+  final bool engelli;
+  @override
+  State<_OyuncuProfili> createState() => _OyuncuProfiliState();
+}
+
+class _OyuncuProfiliState extends State<_OyuncuProfili> {
+  Map<String, dynamic>? p;
+  String? hata;
+  bool mesgul = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _yukle();
+  }
+
+  Future<void> _yukle() async {
+    try {
+      final r = await Hesap.o.oyuncuProfil(widget.nick);
+      if (mounted) setState(() => p = r);
+    } on HesapHatasi catch (e) {
+      if (mounted) setState(() => hata = e.mesaj);
+    } catch (_) {
+      if (mounted) setState(() => hata = t('Sunucuya ulaşılamadı.'));
+    }
+  }
+
+  Future<void> _arkadas({bool red = false}) async {
+    setState(() => mesgul = true);
+    String? h;
+    if (red) {
+      await Hesap.o.arkadasReddet(widget.nick);
+    } else {
+      h = await Hesap.o.arkadasEkle(widget.nick);
+    }
+    if (!mounted) return;
+    if (h != null) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(sunucuMesaj(h))));
+    await _yukle();
+    if (mounted) setState(() => mesgul = false);
+  }
+
+  Widget _sayi(String deger, String ad) => Expanded(
+        child: Column(children: [
+          Text(deger, style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w900)),
+          Text(ad, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white60, fontSize: 11)),
+        ]),
+      );
+
+  Widget _arkadasDugmesi(String iliski) {
+    if (Hesap.o.misafir) return Text(t('Arkadaş eklemek için giriş yap.'), style: const TextStyle(color: Colors.white54, fontSize: 13));
+    switch (iliski) {
+      case 'ben':
+      case 'engelli':
+        return const SizedBox.shrink();
+      case 'arkadas':
+        return Text(t('✓ Arkadaşsınız'), style: const TextStyle(color: Colors.greenAccent, fontWeight: FontWeight.w800));
+      case 'giden':
+        return Text(t('Arkadaşlık isteği gönderildi'), style: const TextStyle(color: Colors.amber, fontWeight: FontWeight.w800));
+      case 'gelen':
+        return Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+          FilledButton.icon(
+              style: FilledButton.styleFrom(backgroundColor: Colors.amber, foregroundColor: Colors.black),
+              onPressed: mesgul ? null : _arkadas,
+              icon: const Icon(Icons.check),
+              label: Text(t('İsteği kabul et'))),
+          const SizedBox(width: 8),
+          TextButton(onPressed: mesgul ? null : () => _arkadas(red: true), child: Text(t('Reddet'), style: const TextStyle(color: Colors.white70))),
+        ]);
+      default:
+        return FilledButton.icon(
+            style: FilledButton.styleFrom(backgroundColor: Colors.amber, foregroundColor: Colors.black),
+            onPressed: mesgul ? null : _arkadas,
+            icon: const Icon(Icons.person_add_alt_1),
+            label: Text(t('Arkadaş ekle')));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final d = p;
+    final oyun = (d?['oyun'] as num?)?.toInt() ?? 0, gal = (d?['galibiyet'] as num?)?.toInt() ?? 0;
+    final rozetler = d == null ? const <Basarim>[] : [for (final b in basarimlar) if ((d['basarimlar'] as List).contains(b.id)) b];
+    return SingleChildScrollView(
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+          child: Row(children: [
+            Text(d?['avatar'] as String? ?? '🙂', style: const TextStyle(fontSize: 44)),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(widget.nick, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.amber, fontSize: 20, fontWeight: FontWeight.w900)),
+                if (d != null)
+                  Text('${t('Sv')} ${d['level']}${d['cevrimici'] == true ? '  ·  ${t('Çevrim içi')}' : ''}', style: const TextStyle(color: Colors.white70, fontWeight: FontWeight.w700)),
+              ]),
+            ),
+          ]),
+        ),
+        if (d == null)
+          Padding(padding: const EdgeInsets.all(18), child: hata != null ? Text(sunucuMesaj(hata!), style: const TextStyle(color: Colors.white70)) : const CircularProgressIndicator(color: Colors.amber))
+        else ...[
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            child: Row(children: [
+              _sayi('$oyun', t('oyun')),
+              _sayi('$gal', t('galibiyet')),
+              _sayi(oyun == 0 ? '-' : '%${(gal * 100 / oyun).round()}', t('kazanma')),
+              _sayi('${d['onlineGalibiyet']}', t('online galibiyet')),
+              _sayi('${d['haftaPuan']}', t('bu hafta')),
+            ]),
+          ),
+          if (rozetler.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: Wrap(spacing: 6, runSpacing: 4, children: [
+                for (final b in rozetler) Tooltip(message: b.ad, child: Text(b.ikon, style: const TextStyle(fontSize: 22))),
+              ]),
+            ),
+          Padding(padding: const EdgeInsets.fromLTRB(16, 4, 16, 10), child: _arkadasDugmesi(d['iliski'] as String? ?? '')),
+        ],
+        const Divider(color: Colors.white12, height: 1),
+        if (widget.nick != Hesap.o.nick) ...[
+          ListTile(leading: const Icon(Icons.flag_outlined, color: Colors.white), title: Text(t('Şikayet et'), style: const TextStyle(color: Colors.white)), onTap: () => Navigator.pop(context, 'sikayet')),
+          ListTile(
+            leading: Icon(widget.engelli ? Icons.lock_open : Icons.block, color: widget.engelli ? Colors.greenAccent : Colors.redAccent),
+            title: Text(widget.engelli ? t('Engeli kaldır') : t('Engelle'), style: const TextStyle(color: Colors.white)),
+            onTap: () => Navigator.pop(context, 'engel'),
+          ),
+        ],
+      ]),
+    );
+  }
 }

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../dil.dart';
+import 'package:emlakdeal_cekirdek/seviye.dart';
 import '../hesap.dart';
 import '../ses_servis.dart';
 import 'card_widget.dart';
@@ -135,14 +136,14 @@ class _DukkanEkraniState extends State<DukkanEkrani> {
     } else if (tur == 'masa') {
       onizleme = Container(width: 56, height: 40, decoration: BoxDecoration(color: masaRengi(id), borderRadius: BorderRadius.circular(8), border: Border.all(color: const Color(0xFF5C3A1E), width: 3)));
     } else {
-      onizleme = const Text('🐉🦅🦈🐬', style: TextStyle(fontSize: 18));
+      onizleme = Text((avatarPaketleri[id] ?? const ['🙂']).take(4).join(), style: const TextStyle(fontSize: 18));
     }
     return Card(
       color: secildi ? const Color(0xFF1E7B3A) : Colors.white10,
       child: ListTile(
         leading: onizleme,
         title: Text(sunucuMesaj(ad), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
-        subtitle: Text(var_ ? (secildi ? t('Seçili') : t('Sende var')) : t('{n} altın', {'n': fiyat}), style: const TextStyle(color: Colors.white70)),
+        subtitle: Text(var_ ? (tur == 'avatar' ? t('Sende var · Profilinden seç') : (secildi ? t('Seçili') : t('Sende var'))) : t('{n} altın', {'n': fiyat}), style: const TextStyle(color: Colors.white70)),
         trailing: var_
             ? (tur == 'avatar' || secildi
                 ? const Icon(Icons.check_circle, color: Colors.amber)

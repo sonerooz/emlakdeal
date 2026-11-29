@@ -15,6 +15,7 @@ import '../dil/soz.dart' show sozEn;
 import '../ses_servis.dart';
 import '../basarimlar.dart';
 import '../hesap.dart';
+import '../bildirim.dart';
 import '../izleme.dart';
 import 'package:emlakdeal_cekirdek/seviye.dart';
 import '../net/istemci.dart';
@@ -127,6 +128,7 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin, 
   DateTime? _sureBitis;
   Timer? _sayacTik;
   int _benimTurum = 0;
+  String? _bilet; // bot oyunu bileti: sonuç sunucuda bununla doğrulanır
   int _sonSira = -1;
   late final HumanDecider _insan = HumanDecider(() => context);
   final Map<Player, (String, int)> _profiller = {};
@@ -247,7 +249,15 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin, 
     _klipleriYukle();
     kartArkasiStili = Hesap.o.kartArkasi;
     Muzik.o.guncelle();
-    Izleme.o.olay('oyun_basladi', {'mod': _online ? 'online' : 'bot', 'oyuncu': widget.adlar.isNotEmpty ? widget.adlar.length : widget.botSayisi + 1, 'devam': widget.kayit != null});
+    if (!_online && !widget.ogretici) {
+      final eski = widget.kayit?['bilet'];
+      if (eski is String) {
+        _bilet = eski; // yarım kalan oyun: biletiyle sürer
+      } else {
+        Hesap.o.oyunBasla(rakip: widget.botSayisi, zorluk: Ayarlar.o.botZorluk).then((b) => _bilet = b);
+      }
+    }
+    Izleme.o.olay('oyun_basladi', {'mod': _online ? 'online' : 'bot', 'oyuncu': widget.adlar.isNotEmpty ? widget.adlar.length : widget.botSayisi + 1, 'devam': widget.kayit != null, if (widget.ogretici) 'ogretici': true});
     if (_online) {
       _netAbone = _netM!.mesajlar.listen(_netMesaj);
       Hesap.o.engelleriYukle().catchError((_) => <Map<String, dynamic>>[]);
@@ -294,6 +304,7 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin, 
     _sonSira = game.current;
     if (game.aktif == ben) {
       _benimTurum++;
+      if (_online) Bildirim.o.siraSende(); // yalnız uygulama arka plandaysa gösterilir
     } else if (!_online) {
       _sureBitis = null;
       _sayacKur();
@@ -329,7 +340,7 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin, 
 
   void _kaydet() {
     if (_online || game.kazanan != null) return;
-    Ayarlar.o.kayitYaz(kayitJson(game));
+    Ayarlar.o.kayitYaz({...kayitJson(game), if (_bilet != null) 'bilet': _bilet});
   }
 
   // ----------------------------------------------------------- online
@@ -870,6 +881,8 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin, 
     if (!_online) _sonucGonder(k == ben);
     Izleme.o.olay('oyun_bitti', {'mod': _online ? 'online' : 'bot', 'kazandim': k == ben, 'tur': _benimTurum, 'perf': Izleme.o.performansOzeti()});
     if (!_online) a.kayitYaz(null);
+    // bildirim izni ilk biten oyundan sonra, sonuç penceresi kapanınca bir kez sorulur
+    if (!Bildirim.o.izinSoruldu) Future.delayed(const Duration(seconds: 7), Bildirim.o.izinIste);
     final oran = a.oynanan == 0 ? 0 : (a.kazanilan * 100 / a.oynanan).round();
     final sira = [...game.players]..sort((x, y) => y.varlikToplam.compareTo(x.varlikToplam));
     Future.delayed(Duration(milliseconds: _online ? 1200 : 1500), () {
@@ -988,6 +1001,7 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin, 
       if (_benimTurum > 0 && _benimTurum < 10) idler.add('hizli');
     }
     final yeni = d.ac(idler);
+    if (yeni.isNotEmpty && _online) Hesap.o.basarimEsitle(); // bot oyununda sonuçla birlikte gider
     if (yeni.isNotEmpty && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
         duration: const Duration(seconds: 4),
@@ -999,7 +1013,7 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin, 
 
   /// Botla oynanan oyunun sonucu: XP/altın (hesap sunucusu).
   Future<void> _sonucGonder(bool kazandim) async {
-    final r = await Hesap.o.sonuc(kazandi: kazandim, rakip: botlar.length, zorluk: Ayarlar.o.botZorluk, basarimlar: BasarimDurumu.o.acik.toList());
+    final r = await Hesap.o.sonuc(kazandi: kazandim, rakip: botlar.length, zorluk: Ayarlar.o.botZorluk, basarimlar: BasarimDurumu.o.acik.toList(), bilet: _bilet);
     if (r != null && mounted) setState(() => _odul = r);
   }
 
@@ -1255,6 +1269,7 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin, 
 
   Future<void> _ogrBitis() async {
     final o = _ogr!;
+    Izleme.o.olay('ogretici_bitti');
     await Future.delayed(const Duration(milliseconds: 900));
     if (!mounted) return;
     konfetiPatlat(context);
@@ -1286,6 +1301,7 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin, 
       ),
     );
     if (evet != true) return;
+    Izleme.o.olay('ogretici_atlandi', {'adim': _ogr!.adim});
     await _ogr!.durdur();
     if (mounted) Navigator.of(context).pop();
   }

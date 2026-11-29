@@ -6,6 +6,7 @@ import 'package:flutter_facebook_auth/flutter_facebook_auth.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:sign_in_with_apple/sign_in_with_apple.dart';
 import 'ayarlar.dart';
+import 'basarimlar.dart';
 import 'dil.dart';
 import 'sosyal_ayar.dart';
 
@@ -78,6 +79,8 @@ class Hesap {
 
   Future<void> _profilKaydet(Map<String, dynamic> p) async {
     profil = p;
+    final br = p['basarimlar'];
+    if (br is List) BasarimDurumu.o.disaridanAc([for (final b in br) '$b']);
     await _p?.setString('profil', jsonEncode(p));
   }
 
@@ -207,10 +210,28 @@ class Hesap {
     await baglan();
   }
 
-  /// Botla oynanan oyunun sonucu → XP/altın. Döner: {xp, altin, level, levelAtladi} ya da null.
-  Future<Map<String, dynamic>?> sonuc({required bool kazandi, required int rakip, required int zorluk, List<String> basarimlar = const []}) async {
+  /// Yeni bot oyunu için sunucudan bilet alır (sonuç bu biletle doğrulanır). Sunucuya ulaşılamazsa null.
+  Future<String?> oyunBasla({required int rakip, required int zorluk}) async {
     try {
-      final r = await _istek('/api/sonuc', govde: {'kazandi': kazandi, 'rakip': rakip, 'zorluk': zorluk, 'basarimlar': basarimlar});
+      return (await _istek('/api/oyun_basla', govde: {'rakip': rakip, 'zorluk': zorluk}))['bilet'] as String?;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Cihazdaki rozetleri hesaba yazar, hesaptakileri cihaza alır (cihaz değişince kaybolmasın).
+  Future<void> basarimEsitle() async {
+    if (token == null) return;
+    try {
+      final r = await _istek('/api/basarimlar', govde: {'basarimlar': BasarimDurumu.o.acik.toList()});
+      BasarimDurumu.o.disaridanAc([for (final b in (r['basarimlar'] as List)) '$b']);
+    } catch (_) {}
+  }
+
+  /// Botla oynanan oyunun sonucu → XP/altın. Döner: {xp, altin, level, levelAtladi} ya da null.
+  Future<Map<String, dynamic>?> sonuc({required bool kazandi, required int rakip, required int zorluk, List<String> basarimlar = const [], String? bilet}) async {
+    try {
+      final r = await _istek('/api/sonuc', govde: {'kazandi': kazandi, 'rakip': rakip, 'zorluk': zorluk, 'basarimlar': basarimlar, if (bilet != null) 'bilet': bilet});
       await _profilKaydet(Map<String, dynamic>.from(r['profil'] as Map));
       return r;
     } catch (_) {
@@ -322,6 +343,20 @@ class Hesap {
   }
 
   Future<void> arkadasSil(String nick) => gonder('/api/arkadaslar', {'nick': nick, 'sil': true});
+  Future<void> arkadasReddet(String nick) => gonder('/api/arkadaslar', {'nick': nick, 'red': true});
+
+  /// Arkadaşlar + gelen istekler: {arkadaslar: [...], istekler: [...]}.
+  Future<({List<Map<String, dynamic>> arkadaslar, List<Map<String, dynamic>> istekler})> arkadaslarVeIstekler() async {
+    final r = await _istek('/api/arkadaslar?v=2');
+    List<Map<String, dynamic>> l(Object? x) => [for (final e in (x as List? ?? const [])) Map<String, dynamic>.from(e as Map)];
+    return (arkadaslar: l(r['arkadaslar']), istekler: l(r['istekler']));
+  }
+
+  /// Bekleyen arkadaşlık isteği sayısı (menü rozeti).
+  int get arkadasIstek => (profil?['arkadasIstek'] as num?)?.toInt() ?? 0;
+
+  /// Başka oyuncunun profili; bulunamazsa/ulaşılamazsa hata fırlatır.
+  Future<Map<String, dynamic>> oyuncuProfil(String nick) => _istek('/api/oyuncu', govde: {'nick': nick});
 
   // ----------------------------------------------------------- güvenlik: şikayet / engel / hesap silme
   final Set<String> _engelliNick = {};
@@ -404,6 +439,13 @@ class Hesap {
 
   /// Herkese açık yasal sayfa adresi: `gizlilik` ya da `hesap-sil`; dil = uygulamanın geçerli dili.
   String yasalUrl(String sayfa) => '$_apiKok/$sayfa?dil=${Dil.o.kod}';
+
+  /// Bu haftanın sıralaması: {ilk: [...], ben: {puan, sira}, kalanSaniye, oduller, odul?}. Geçen haftanın ödülü varsa profil de tazelenir.
+  Future<Map<String, dynamic>> haftaLiderlik() async {
+    final r = await _istek('/api/liderlik?tur=hafta');
+    if (r['profil'] is Map) await _profilKaydet(Map<String, dynamic>.from(r['profil'] as Map));
+    return r;
+  }
 
   Future<List<Map<String, dynamic>>> liderlik() async {
     for (final kok in _kokler) {

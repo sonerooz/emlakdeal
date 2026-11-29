@@ -18,6 +18,7 @@ class _SosyalEkraniState extends State<SosyalEkrani> with SingleTickerProviderSt
   final h = Hesap.o;
   final _nick = TextEditingController();
   List<Map<String, dynamic>>? _arkadaslar;
+  List<Map<String, dynamic>> _istekler = const [];
   List<Map<String, dynamic>>? _gecmis;
   String? _mesaj;
 
@@ -29,13 +30,15 @@ class _SosyalEkraniState extends State<SosyalEkrani> with SingleTickerProviderSt
 
   Future<void> _yukle() async {
     try {
-      final a = await h.arkadaslar();
+      final ai = await h.arkadaslarVeIstekler();
+      final a = ai.arkadaslar;
       final g = await h.gecmis();
       try {
         await h.engelleriYukle();
       } catch (_) {}
       if (mounted) setState(() {
         _arkadaslar = a;
+        _istekler = ai.istekler;
         _gecmis = g;
       });
     } catch (e) {
@@ -45,7 +48,7 @@ class _SosyalEkraniState extends State<SosyalEkrani> with SingleTickerProviderSt
 
   Future<void> _ekle() async {
     final hata = await h.arkadasEkle(_nick.text);
-    setState(() => _mesaj = hata ?? t('Eklendi.'));
+    setState(() => _mesaj = hata ?? t('Arkadaşlık isteği gönderildi.'));
     _nick.clear();
     _yukle();
   }
@@ -75,18 +78,57 @@ class _SosyalEkraniState extends State<SosyalEkrani> with SingleTickerProviderSt
           ]),
           if (_mesaj != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(sunucuMesaj(_mesaj!), style: const TextStyle(color: Colors.white70))),
           const SizedBox(height: 10),
+          if (_istekler.isNotEmpty) ...[
+            Text(t('Arkadaşlık istekleri'), style: const TextStyle(color: Colors.amber, fontWeight: FontWeight.w800, fontSize: 15)),
+            for (final i in _istekler)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Text(i['avatar'] as String? ?? '🙂', style: const TextStyle(fontSize: 26)),
+                title: Text('${i['nick']}  ·  ${t('Sv')} ${i['level']}', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
+                onTap: () async {
+                  await kullaniciMenusu(context, i['nick'] as String, baglam: 'arkadas');
+                  _yukle();
+                },
+                trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                  FilledButton(
+                      style: FilledButton.styleFrom(backgroundColor: Colors.amber, foregroundColor: Colors.black, visualDensity: VisualDensity.compact),
+                      onPressed: () async {
+                        final hata = await h.arkadasEkle(i['nick'] as String);
+                        if (hata != null && mounted) setState(() => _mesaj = hata);
+                        _yukle();
+                      },
+                      child: Text(t('Kabul'))),
+                  IconButton(
+                      tooltip: t('Reddet'),
+                      onPressed: () async {
+                        await h.arkadasReddet(i['nick'] as String);
+                        _yukle();
+                      },
+                      icon: const Icon(Icons.close, color: Colors.white54)),
+                ]),
+              ),
+            const SizedBox(height: 8),
+          ],
           if (_arkadaslar == null)
             const Center(child: Padding(padding: EdgeInsets.all(20), child: CircularProgressIndicator(color: Colors.amber)))
           else if (_arkadaslar!.isEmpty)
-            Text(t('Henüz arkadaş yok. Takma adıyla ekle; çevrim içiyse odana davet edebilirsin.'), style: TextStyle(color: Colors.white54))
+            Text(t('Henüz arkadaş yok. Takma adıyla istek gönder; kabul edince çevrim içiyken odana davet edebilirsin.'), style: TextStyle(color: Colors.white54))
           else
             for (final a in _arkadaslar!)
               ListTile(
                 leading: Text(a['avatar'] as String? ?? '🙂', style: const TextStyle(fontSize: 26)),
                 title: Text('${a['nick']}  ·  ${t('Sv')} ${a['level']}', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
+                onTap: () async {
+                  await kullaniciMenusu(context, a['nick'] as String, baglam: 'arkadas');
+                  _yukle();
+                },
                 subtitle: Text(
-                  a['cevrimici'] == true ? (a['odada'] != null ? t('Çevrim içi · odada ({oda})', {'oda': a['odada']}) : t('Çevrim içi')) : t('Çevrim dışı'),
-                  style: TextStyle(color: a['cevrimici'] == true ? Colors.greenAccent : Colors.white38, fontSize: 12),
+                  a['karsilikli'] != true
+                      ? t('Yanıt bekleniyor')
+                      : a['cevrimici'] == true
+                          ? (a['odada'] != null ? t('Çevrim içi · odada ({oda})', {'oda': a['odada']}) : t('Çevrim içi'))
+                          : t('Çevrim dışı'),
+                  style: TextStyle(color: a['karsilikli'] != true ? Colors.amber : (a['cevrimici'] == true ? Colors.greenAccent : Colors.white38), fontSize: 12),
                 ),
                 trailing: Row(mainAxisSize: MainAxisSize.min, children: [
                   if (widget.davetGonder != null && a['cevrimici'] == true)
